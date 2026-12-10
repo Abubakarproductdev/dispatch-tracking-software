@@ -23,6 +23,21 @@ export type LoadStage =
 /** Everything typed on the Call Desk, kept exactly as typed so nothing has to be typed twice. */
 export type CallDetails = Omit<LoadDraft, 'id' | 'createdAt' | 'updatedAt' | 'selectedCarrierFilter'>;
 
+/** A ticked checklist item: who ticked it and when (UTC). */
+export interface CheckMark {
+  by: string;
+  at: string;
+}
+
+/** A call or note written on the load page. */
+export interface TimelineNote {
+  id: string;
+  at: string;
+  by: string;
+  kind: 'call' | 'note';
+  text: string;
+}
+
 export interface LoadFields {
   stage: LoadStage;
   /** The broker's own load / reference number. */
@@ -38,6 +53,12 @@ export interface LoadFields {
   /** The Call Desk draft this load came from. Saving the same call again updates this load. */
   callDeskDraftId: string;
   call: CallDetails;
+  /** Ticked checklist items, by item id. */
+  checks: Record<string, CheckMark>;
+  /** Calls and notes added on the load page (newest last). */
+  timeline: TimelineNote[];
+  /** Where the load was before it was cancelled / put on a problem, so it can go back. */
+  stageBeforeException: LoadStage | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

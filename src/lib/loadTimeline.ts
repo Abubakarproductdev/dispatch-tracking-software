@@ -1,0 +1,85 @@
+/**
+ * Turns the change log and the notes of a load into one readable timeline.
+ */
+import type { ActivityEntry } from '@/lib/db';
+import type { CheckMark, LoadStage, TimelineNote } from '@/types/loadRecord';
+import { stageLabel } from '@/lib/loads';
+import { checkLabel } from '@/lib/loadStages';
+
+export interface TimelineItem {
+  id: string;
+  at: string;
+  kind: 'call' | 'note' | 'change';
+  by: string;
+  title: string;
+  lines: string[];
+  reason: string | null;
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  stage: 'Stage',
+  carrierId: 'Carrier',
+  truckId: 'Truck',
+  driverId: 'Driver',
+  brokerId: 'Broker',
+  call: 'Call details',
+  brokerLoadNumber: 'Load #',
+};
+
+/** Fields that are shown another way (or are internal) and are not listed as changes. */
+const HIDDEN_FIELDS = new Set(['timeline', 'stageBeforeException', 'carrierName', 'truckLabel', 'brokerName', 'callDeskDraftId', 'dispatcherName']);
+
+function describeChange(field: string, from: unknown, to: unknown): string[] {
+  if (field === 'stage') return [`Stage: ${from ? stageLabel(from as LoadStage) : '—'} → ${stageLabel(to as LoadStage)}`];
+  if (field === 'checks') {
+    const before = (from ?? {}) as Record<string, CheckMark>;
+    const after = (to ?? {}) as Record<string, CheckMark>;
+    const lines: string[] = [];
+    for (const id of Object.keys(after)) if (!before[id]) lines.push(`Ticked: ${checkLabel(id)}`);
+    for (const id of Object.keys(before)) if (!after[id]) lines.push(`Unticked: ${checkLabel(id)}`);
+    return lines;
+  }
+  if (field === 'call') return ['Call details updated from the Call Desk'];
+  return [`${FIELD_LABELS[field] ?? field} changed`];
+}
+
+export function buildTimeline(
+  activity: ActivityEntry[],
+  notes: TimelineNote[],
+  names: { carriers: Record<string, string>; trucks: Record<string, string>; drivers: Record<string, string> }
+): TimelineItem[] {
+  const items: TimelineItem[] = notes.map((n) => ({
+    id: n.id,
+    at: n.at,
+    kind: n.kind,
+    by: n.by,
+    title: n.kind === 'call' ? 'Call' : 'Note',
+    lines: [n.text],
+    reason: null,
+  }));
+
+  for (const entry of activity) {
+    if (entry.action === 'created') {
+      items.push({ id: entry.id, at: entry.at, kind: 'change', by: '', title: 'Load created', lines: [], reason: entry.reason });
+      continue;
+    }
+    if (entry.action === 'deleted') {
+      items.push({ id: entry.id, at: entry.at, kind: 'change', by: '', title: 'Load deleted', lines: [], reason: entry.reason });
+      continue;
+    }
+    const lines = entry.changes
+      .filter((c) => !HIDDEN_FIELDS.has(c.field))
+      .flatMap((c) => {
+        const lookup = c.field === 'carrierId' ? names.carriers : c.field === 'truckId' ? names.trucks : c.field === 'driverId' ? names.drivers : null;
+        if (lookup) {
+          const show = (v: unknown) => (typeof v === 'string' && v ? lookup[v] ?? 'a removed record' : 'none');
+          return [`${FIELD_LABELS[c.field]}: ${show(c.from)} → ${show(c.to)}`];
+        }
+        return describeChange(c.field, c.from, c.to);
+      });
+    if (lines.length === 0) continue; // only a note was added: the note itself is shown
+    items.push({ id: entry.id, at: entry.at, kind: 'change', by: '', title: 'Change', lines, reason: entry.reason });
+  }
+
+  return items.sort((a, b) => b.at.localeCompare(a.at));
+}

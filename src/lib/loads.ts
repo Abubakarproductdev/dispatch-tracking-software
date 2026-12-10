@@ -116,6 +116,20 @@ export function loadFromCall(
     dispatcherName: draft.dispatcherName.trim(),
     callDeskDraftId: draft.id,
     call: callDetailsFromDraft(draft),
+    checks: {},
+    timeline: [],
+    stageBeforeException: null,
+  };
+}
+
+/** Fills in fields that older saved loads may not have. */
+export function withLoadDefaults<L extends Partial<LoadFields>>(load: L): L & Pick<LoadFields, 'checks' | 'timeline' | 'stageBeforeException' | 'driverId'> {
+  return {
+    ...load,
+    checks: load.checks ?? {},
+    timeline: load.timeline ?? [],
+    stageBeforeException: load.stageBeforeException ?? null,
+    driverId: load.driverId ?? null,
   };
 }
 

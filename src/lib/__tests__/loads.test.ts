@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createRecord, listActivity, listRecords } from '../db';
+import { createRecord, listActivity, listRecords, updateRecord } from '../db';
 import { createEmptyLoadDraft } from '../defaults';
 import { emptyTruckFields } from '../fleet';
 import { findMatchingBroker, normalizeMc, routeSummary } from '../loads';
@@ -106,4 +106,24 @@ test('a sample truck (not saved on Drivers & Trucks) leaves the carrier empty, n
   assert.equal(result.load.carrierId, null);
   assert.equal(result.load.carrierName, '');
   assert.equal(result.load.truckId, null);
+});
+
+test('saving the call again keeps ticks, notes, stage and driver set on the Load page', async () => {
+  const [truck] = await listRecords('trucks');
+  const call = filledCall(truck.id);
+  call.id = 'draft-keep-work';
+  const first = await saveLoadFromCallDesk(call);
+  await updateRecord('loads', first.load.id, {
+    stage: 'waiting_carrier_ok',
+    driverId: 'driver-1',
+    checks: { 'found.fit': { by: 'Abu', at: '2026-12-11T10:00:00Z' } },
+    timeline: [{ id: 'n1', at: '2026-12-11T10:05:00Z', by: 'Abu', kind: 'call', text: 'Called carrier' }],
+  });
+  call.freight.totalWeightLbs = 9000;
+  const second = await saveLoadFromCallDesk(call);
+  assert.equal(second.load.call.freight.totalWeightLbs, 9000);
+  assert.equal(second.load.stage, 'waiting_carrier_ok');
+  assert.equal(second.load.driverId, 'driver-1');
+  assert.ok(second.load.checks['found.fit']);
+  assert.equal(second.load.timeline.length, 1);
 });

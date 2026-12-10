@@ -63,11 +63,22 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
     stage: existing?.stage,
   });
 
-  const load = existing
-    ? ((await updateRecord('loads', existing.id, { ...fields }, 'Updated from Call Desk')) as LoadRecord)
-    : ((await createRecord('loads', { ...fields }, 'Saved from Call Desk')) as LoadRecord);
+  let load: LoadRecord;
+  if (existing) {
+    // Only the call details are refreshed. Work done on the Load page (stage, ticks, notes,
+    // driver, and a truck picked there) is kept.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { stage, checks, timeline, stageBeforeException, driverId, ...fromCall } = fields;
+    const keepAssignment = Boolean(existing.truckId);
+    const update = keepAssignment
+      ? { ...fromCall, truckId: existing.truckId, truckLabel: existing.truckLabel, carrierId: existing.carrierId, carrierName: existing.carrierName }
+      : fromCall;
+    load = (await updateRecord('loads', existing.id, { ...update }, 'Updated from Call Desk')) as LoadRecord;
+  } else {
+    load = (await createRecord('loads', { ...fields }, 'Saved from Call Desk')) as LoadRecord;
+  }
 
-  return { load, updatedExisting: Boolean(existing), broker, carrierName, truckLabel: label };
+  return { load, updatedExisting: Boolean(existing), broker, carrierName: load.carrierName, truckLabel: load.truckLabel };
 }
 
 /** Light check that the body looks like a Call Desk draft before saving it. */

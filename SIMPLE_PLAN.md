@@ -105,8 +105,8 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** fill in a call, click the button, and the load appears in Loads with all the same details
 
 ### Step 7: Loads list + Load page (the most important screen)
-- [ ] Loads list: search by load #, broker, carrier, driver, city; filter by stage
-- [ ] Load page shows:
+- [x] Loads list: search by load #, broker, carrier, driver, city; filter by stage
+- [x] Load page shows:
   - stage bar (the 12 stages above)
   - a big **"Next action"** box
   - checklist for the current stage

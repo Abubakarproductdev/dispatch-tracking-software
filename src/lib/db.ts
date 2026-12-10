@@ -165,7 +165,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 /** Picks a readable name for a record so the activity log is easy to read. */
 export function labelFor(record: RecordFields & { id?: string }): string {
-  for (const key of ['name', 'companyName', 'loadNumber', 'invoiceNumber', 'title', 'unitNumber']) {
+  for (const key of ['name', 'companyName', 'brokerLoadNumber', 'loadNumber', 'invoiceNumber', 'title', 'unitNumber']) {
     const value = record[key];
     if (typeof value === 'string' && value.trim()) return value.trim();
   }

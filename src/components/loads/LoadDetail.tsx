@@ -1,15 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ArrowLeft, MessageSquarePlus, PhoneCall } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
-import { fetchRecord } from '@/lib/api';
-import { formatCurrency } from '@/lib/calculations';
+import { fetchActivity, fetchRecord, fetchRecords, saveChanges } from '@/lib/api';
+import type { ActivityEntry, DbRecord } from '@/lib/db';
+import { withBrokerDefaults } from '@/lib/brokers';
+import { calculateLoadRate, formatCurrency, formatRatePerMile } from '@/lib/calculations';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
-import { routeSummary, stageLabel } from '@/lib/loads';
-import type { LoadRecord } from '@/types/loadRecord';
+import { routeSummary, stageLabel, withLoadDefaults } from '@/lib/loads';
+import { getLoadDocuments, getNextAction, isExceptionStage, stopTimeText } from '@/lib/loadStages';
+import { buildTimeline } from '@/lib/loadTimeline';
+import { loadDispatcherName, saveDispatcherName } from '@/lib/storage';
+import type { Broker } from '@/types/broker';
+import type { Carrier } from '@/types/carrier';
+import type { Driver, Truck } from '@/types/fleet';
+import type { LoadFields, LoadRecord, LoadStage, TimelineNote } from '@/types/loadRecord';
+import { stageTone } from './LoadsPage';
+import { AssignmentCard, ChangeStageCard, ContactsCard, NextActionBox, StageBar, StageChecklist } from './LoadSidePanel';
 
 /** Shows a value, or "Unknown" when nothing was entered. Never fills in a guess. */
 function show(value: unknown): string {
@@ -23,10 +33,13 @@ function show(value: unknown): string {
 const YES_NO: Record<string, string> = { yes: 'Yes', no: 'No', unknown: 'Unknown', pending: 'Pending' };
 const yn = (v: string) => YES_NO[v] ?? show(v);
 const money = (v: number | null) => (v === null ? 'Unknown' : formatCurrency(v));
+const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+const noSubscribe = () => () => undefined;
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</dt>
@@ -37,16 +50,78 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-/** Read-only view of a load. Step 7 turns this into the full Load page (stage bar, next action, checklist). */
 export function LoadDetail({ id }: { id: string }) {
   const [load, setLoad] = useState<LoadRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState<ActivityEntry[]>([]);
+  const [brokers, setBrokers] = useState<Broker[]>([]);
+  const [carriers, setCarriers] = useState<Carrier[]>([]);
+  const [trucks, setTrucks] = useState<Truck[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [documents, setDocuments] = useState<DbRecord[]>([]);
+  // Your name is kept in this browser (same as the Call Desk) and saved with each tick.
+  const storedName = useSyncExternalStore(noSubscribe, loadDispatcherName, () => '');
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const yourName = typedName ?? storedName;
+  const [noteText, setNoteText] = useState('');
 
   useEffect(() => {
     fetchRecord<LoadRecord>('loads', id)
-      .then(setLoad)
+      .then((l) => setLoad(withLoadDefaults(l)))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open this load.'));
+    fetchActivity({ collection: 'loads', recordId: id, limit: 200 }).then(setActivity).catch(() => setActivity([]));
+    Promise.all([
+      fetchRecords<Broker>('brokers'),
+      fetchRecords<Carrier>('carriers'),
+      fetchRecords<Truck>('trucks'),
+      fetchRecords<Driver>('drivers'),
+      fetchRecords('documents'),
+    ])
+      .then(([b, c, t, d, docs]) => {
+        setBrokers(b);
+        setCarriers(c);
+        setTrucks(t);
+        setDrivers(d);
+        setDocuments(docs.filter((doc) => doc.loadId === id));
+      })
+      .catch(() => undefined);
   }, [id]);
+
+  /** Saves some fields of this load, with a reason for the change log. */
+  const save = useCallback(
+    async (fields: Partial<LoadFields>, reason: string) => {
+      if (!load) return;
+      setBusy(true);
+      setActionError(null);
+      try {
+        const by = yourName.trim();
+        const saved = await saveChanges<LoadRecord>('loads', load.id, { ...fields }, by ? `${reason} (by ${by})` : reason);
+        setLoad(withLoadDefaults(saved));
+        setActivity(await fetchActivity({ collection: 'loads', recordId: load.id, limit: 200 }));
+      } catch (e) {
+        setActionError(`Not saved: ${e instanceof Error ? e.message : 'unknown error'}. Try again.`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load, yourName]
+  );
+
+  const broker = brokers.find((b) => b.id === load?.brokerId);
+  const ctx = useMemo(() => (load ? { load, broker: broker ? withBrokerDefaults(broker) : null } : null), [load, broker]);
+  const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
+  const carrierNames = useMemo(() => Object.fromEntries(carriers.map((c) => [c.id, c.companyName])), [carriers]);
+  const timeline = useMemo(
+    () =>
+      buildTimeline(activity, load?.timeline ?? [], {
+        carriers: carrierNames,
+        trucks: Object.fromEntries(trucks.map((t) => [t.id, `Unit ${t.unitNumber}`])),
+        drivers: Object.fromEntries(drivers.map((d) => [d.id, d.name])),
+      }),
+    [activity, load?.timeline, carrierNames, trucks, drivers]
+  );
 
   const back = (
     <Link href="/loads" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">
@@ -57,142 +132,273 @@ export function LoadDetail({ id }: { id: string }) {
 
   if (error) {
     return (
-      <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
         {back}
         <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>
       </main>
     );
   }
-  if (!load) return <main className="flex-1 p-6 text-sm text-slate-500">Loading load…</main>;
+  if (!load || !ctx || !next) return <main className="flex-1 p-6 text-sm text-slate-500">Loading load…</main>;
 
   const c = load.call;
+  const rate = calculateLoadRate({
+    deadheadToPickup: c.miles.deadheadToPickup,
+    loadedMiles: c.miles.loadedMiles,
+    emptyAfterDelivery: c.miles.emptyAfterDelivery,
+    extraRepositionMiles: c.miles.extraRepositionMiles,
+    mileageConfirmed: c.miles.mileageConfirmed,
+    brokerBaseRate: c.rate.brokerBaseRate,
+    confirmedAdditionalCarrierPay: c.rate.confirmedAdditionalCarrierPay,
+    lumperReimbursement: c.rate.lumperReimbursement,
+    carrierMinTargetPerTotalMile: c.rate.carrierMinTargetPerTotalMile,
+    operatingCostPerMile: c.rate.operatingCostPerMile,
+    fixedTripExpenses: c.rate.fixedTripExpenses,
+    desiredMarginPercent: c.rate.desiredMarginPercent,
+    negotiationBufferPercent: c.rate.negotiationBufferPercent,
+    marketLowPerLoadedMile: c.rate.marketLowPerLoadedMile,
+    marketAvgPerLoadedMile: c.rate.marketAvgPerLoadedMile,
+    marketHighPerLoadedMile: c.rate.marketHighPerLoadedMile,
+    marketSource: c.rate.marketSource,
+    marketCheckedAt: c.rate.marketCheckedAt,
+  });
   const accessorials = Object.values(c.accessorials).filter((a) => a.applies === 'yes');
+  const docs = getLoadDocuments(load);
+  const driver = drivers.find((d) => d.id === load.driverId);
+
+  const toggleCheck = (itemId: string, on: boolean) => {
+    const checks = { ...load.checks };
+    if (on) checks[itemId] = { by: yourName.trim(), at: new Date().toISOString() };
+    else delete checks[itemId];
+    void save({ checks }, on ? 'Checklist item ticked' : 'Checklist item unticked');
+  };
+
+  const moveTo = (to: LoadStage) => void save({ stage: to }, `Checklist for “${stageLabel(load.stage)}” done`);
+
+  const changeStage = (to: LoadStage, reason: string) => {
+    const leavingNormal = !isExceptionStage(load.stage) && isExceptionStage(to);
+    void save(
+      {
+        stage: to,
+        stageBeforeException: leavingNormal ? load.stage : isExceptionStage(to) ? load.stageBeforeException : null,
+      },
+      reason
+    );
+  };
+
+  const assignTruck = (truckId: string | null) => {
+    const truck = trucks.find((t) => t.id === truckId);
+    const driverStays = truck && drivers.find((d) => d.id === load.driverId)?.carrierId === truck.carrierId;
+    void save(
+      {
+        truckId: truck ? truck.id : null,
+        truckLabel: truck ? `Unit ${truck.unitNumber}` : '',
+        carrierId: truck ? truck.carrierId || null : null,
+        carrierName: truck?.carrierId ? carrierNames[truck.carrierId] ?? '' : '',
+        driverId: driverStays ? load.driverId : null,
+      },
+      'Truck assigned on the Load page'
+    );
+  };
+
+  const addNote = (kind: TimelineNote['kind']) => {
+    const text = noteText.trim();
+    if (!text) return;
+    const note: TimelineNote = { id: crypto.randomUUID(), at: new Date().toISOString(), by: yourName.trim(), kind, text };
+    void save({ timeline: [...load.timeline, note] }, kind === 'call' ? 'Call logged' : 'Note added').then(() => setNoteText(''));
+  };
 
   return (
-    <main className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-4 px-4 py-6 sm:px-6">
-      {back}
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">Load {load.brokerLoadNumber || '(no load # yet)'}</h1>
-        <StatusPill tone="slate">{stageLabel(load.stage)}</StatusPill>
-        <span className="text-sm text-slate-500 dark:text-slate-400">{routeSummary(c)}</span>
+    <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 px-4 py-6 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {back}
+        <label className="flex items-center gap-2 text-sm">
+          <span className="font-semibold">Your name</span>
+          <input
+            value={yourName}
+            onChange={(e) => {
+              setTypedName(e.target.value);
+              saveDispatcherName(e.target.value);
+            }}
+            placeholder="Saved with each tick"
+            className="w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+          />
+        </label>
+      </div>
+
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold">Load {load.brokerLoadNumber || '(no load # yet)'}</h1>
+          <StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill>
+        </div>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          {routeSummary(c)} · {load.brokerName || 'Broker unknown'} · {load.carrierName || 'carrier not linked'}
+          {load.truckLabel && ` · ${load.truckLabel}`} · {driver ? driver.name : 'no driver yet'}
+        </p>
       </header>
 
-      <SectionCard title="Broker">
-        <Facts
-          rows={[
-            ['Broker', load.brokerId ? <Link className="text-blue-700 hover:underline dark:text-blue-300" href="/brokers">{show(load.brokerName)}</Link> : show(load.brokerName)],
-            ['MC number', show(c.broker.mcNumber)],
-            ['Broker load #', show(load.brokerLoadNumber)],
-            ['Contact', show(c.broker.contactName)],
-            ['Phone', show(c.broker.phone)],
-            ['Email', show(c.broker.email)],
-          ]}
-        />
-      </SectionCard>
+      <StageBar stage={load.stage} stageBeforeException={load.stageBeforeException} />
 
-      <SectionCard title="Carrier & truck">
-        <Facts
-          rows={[
-            ['Carrier', load.carrierName || 'Not linked: pick a saved truck on the Call Desk'],
-            ['Truck', show(load.truckLabel)],
-            ['Dispatcher', show(load.dispatcherName)],
-          ]}
-        />
-      </SectionCard>
+      {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{actionError}</p>}
 
-      <SectionCard title="Freight">
-        <Facts
-          rows={[
-            ['Commodity', show(c.freight.commodity)],
-            ['Weight (lbs)', show(c.freight.totalWeightLbs)],
-            ['Pallets', show(c.freight.pallets)],
-            ['Pieces', show(c.freight.pieces)],
-            ['Equipment', EQUIPMENT_LABELS[c.loadBasics.equipmentRequired] ?? 'Unknown'],
-            ['Hazmat', yn(c.loadBasics.hazmat)],
-          ]}
-        />
-        {c.freight.specialHandlingNotes.trim() && <p className="mt-3 text-sm">Handling: {c.freight.specialHandlingNotes}</p>}
-      </SectionCard>
-
-      <SectionCard title={`Stops (${c.stops.length})`}>
-        <ol className="flex flex-col gap-3">
-          {c.stops.map((s, i) => (
-            <li key={s.id} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
-              <p className="font-semibold">
-                {i + 1}. {s.type === 'pickup' ? 'Pickup' : 'Delivery'}: {show(s.facilityName)}
-              </p>
-              <p>{[s.streetAddress, s.city, s.state, s.zip].map((x) => x.trim()).filter(Boolean).join(', ') || 'Address unknown'}</p>
-              <p className="text-slate-600 dark:text-slate-300">
-                {show(s.date)} · {s.startTime || s.endTime ? `${s.startTime || '?'}–${s.endTime || '?'}` : 'time unknown'} · {s.timeZone || 'time zone unknown'}
-                {' · '}appointment {yn(s.appointmentRequired)}
-                {s.referenceNumber.trim() && ` · ref ${s.referenceNumber}`}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </SectionCard>
-
-      <SectionCard title="Miles">
-        <Facts
-          rows={[
-            ['Truck now at', show(c.miles.currentTruckLocation)],
-            ['Empty to pickup', show(c.miles.deadheadToPickup)],
-            ['Loaded miles', show(c.miles.loadedMiles)],
-            ['Empty after delivery', show(c.miles.emptyAfterDelivery)],
-            ['Miles confirmed', c.miles.mileageConfirmed ? 'Yes' : 'No'],
-          ]}
-        />
-      </SectionCard>
-
-      <SectionCard title="Rate" subtitle="Lumper money is kept separate: it is not carrier pay.">
-        <Facts
-          rows={[
-            ['Broker rate', money(c.rate.brokerBaseRate)],
-            ['All-in?', yn(c.rate.isAllIn)],
-            ['Linehaul', money(c.rate.linehaul)],
-            ['Fuel surcharge', money(c.rate.fuelSurcharge)],
-            ['Confirmed extra pay', money(c.rate.confirmedAdditionalCarrierPay)],
-          ]}
-        />
-        <div className="mt-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Lumper (separate)</p>
-          <Facts
-            rows={[
-              ['Lumper expected', yn(c.lumper.expected)],
-              ['Estimated amount', money(c.lumper.estimatedAmount)],
-              ['Who pays first', c.lumper.whoPaysFirst === 'unknown' ? 'Unknown' : show(c.lumper.whoPaysFirst).replace(/_/g, ' ')],
-              ['Receipt required', yn(c.lumper.receiptRequired)],
-            ]}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+        {/* Right panel first on small screens: what to do now. */}
+        <aside className="flex flex-col gap-4 lg:order-2">
+          <NextActionBox next={next} stage={load.stage} />
+          <StageChecklist ctx={ctx} next={next} yourName={yourName} busy={busy} onToggle={toggleCheck} onMove={moveTo} />
+          <AssignmentCard
+            load={load}
+            trucks={trucks}
+            drivers={drivers}
+            carrierNames={carrierNames}
+            busy={busy}
+            onAssignTruck={assignTruck}
+            onAssignDriver={(driverId) => void save({ driverId }, 'Driver assigned on the Load page')}
           />
+          <ContactsCard load={load} />
+          <ChangeStageCard load={load} busy={busy} onChange={changeStage} />
+        </aside>
+
+        <div className="flex flex-col gap-4 lg:order-1">
+          <SectionCard title={`Stops (${c.stops.length})`} subtitle="Times are local to each stop.">
+            <ol className="flex flex-col gap-3">
+              {c.stops.map((s, i) => (
+                <li key={s.id} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+                  <p className="font-semibold">
+                    {i + 1}. {s.type === 'pickup' ? 'Pickup' : 'Delivery'}: {show(s.facilityName)}
+                  </p>
+                  <p>{[s.streetAddress, s.city, s.state, s.zip].map((x) => x.trim()).filter(Boolean).join(', ') || 'Address unknown'}</p>
+                  <p className="font-medium">{stopTimeText(s)}</p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    Appointment needed: {yn(s.appointmentRequired)}
+                    {s.appointmentRequired === 'yes' && ` · confirmed: ${yn(s.appointmentConfirmed)}`}
+                    {s.referenceNumber.trim() && ` · ref ${s.referenceNumber}`}
+                  </p>
+                  {s.notes.trim() && <p className="mt-1 text-slate-600 dark:text-slate-300">{s.notes}</p>}
+                </li>
+              ))}
+            </ol>
+          </SectionCard>
+
+          <SectionCard title="Freight">
+            <Facts
+              rows={[
+                ['Commodity', show(c.freight.commodity)],
+                ['Weight (lbs)', show(c.freight.totalWeightLbs)],
+                ['Pallets', show(c.freight.pallets)],
+                ['Pieces', show(c.freight.pieces)],
+                ['Equipment', EQUIPMENT_LABELS[c.loadBasics.equipmentRequired] ?? 'Unknown'],
+                ['Hazmat', yn(c.loadBasics.hazmat)],
+              ]}
+            />
+            {c.freight.specialHandlingNotes.trim() && <p className="mt-3 text-sm">Handling: {c.freight.specialHandlingNotes}</p>}
+          </SectionCard>
+
+          <SectionCard title="Rate summary" subtitle="Lumper money is kept separate: it is paid back, it is not carrier pay.">
+            <Facts
+              rows={[
+                ['Broker rate', money(c.rate.brokerBaseRate)],
+                ['All-in?', yn(c.rate.isAllIn)],
+                ['Linehaul', money(c.rate.linehaul)],
+                ['Fuel surcharge', money(c.rate.fuelSurcharge)],
+                ['Confirmed extra pay', money(c.rate.confirmedAdditionalCarrierPay)],
+                ['Total carrier pay', rate.hasOffer ? formatCurrency(rate.carrierRevenue) : 'Unknown'],
+                ['Loaded / total miles', c.miles.loadedMiles === null ? 'Unknown' : `${show(rate.loadedMiles)} / ${show(rate.totalMiles)}`],
+                ['Rate per loaded mile', formatRatePerMile(rate.ratePerLoadedMile)],
+                ['Rate per total mile', formatRatePerMile(rate.effectiveRateAllMiles)],
+              ]}
+            />
+            <div className="mt-4">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Extra charges (accessorials)</p>
+              {accessorials.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">None marked as applying.</p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-sm">
+                  {accessorials.map((a) => (
+                    <li key={a.id}>
+                      <span className="font-semibold capitalize">{a.customName || a.id.replace(/_/g, ' ')}</span>: {show(a.amount)}
+                      {a.freeTimeHours && ` · ${a.freeTimeHours} h free`}
+                      {a.condition && ` · ${a.condition}`}
+                      {a.confirmedInWriting ? ' · confirmed in writing' : ' · not confirmed in writing yet (not counted as pay)'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="mt-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Lumper (separate)</p>
+              <Facts
+                rows={[
+                  ['Lumper expected', yn(c.lumper.expected)],
+                  ['Estimated amount', money(c.lumper.estimatedAmount)],
+                  ['Who pays first', c.lumper.whoPaysFirst === 'unknown' ? 'Unknown' : show(c.lumper.whoPaysFirst).replace(/_/g, ' ')],
+                  ['Receipt required', yn(c.lumper.receiptRequired)],
+                ]}
+              />
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Documents for this load" subtitle="Uploading files comes in Step 12. For now this shows what is needed.">
+            <ul className="flex flex-col divide-y divide-slate-100 text-sm dark:divide-slate-800">
+              {docs.map((d) => {
+                const onFile = documents.some((doc) => doc.type === d.type);
+                return (
+                  <li key={d.type} className="flex items-center justify-between gap-3 py-2">
+                    <span>{d.label}</span>
+                    {onFile ? (
+                      <StatusPill tone="green">On file</StatusPill>
+                    ) : d.neededNow ? (
+                      <StatusPill tone="red">Missing</StatusPill>
+                    ) : (
+                      <StatusPill tone="slate">Needed later</StatusPill>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </SectionCard>
+
+          <SectionCard title="Activity" subtitle="Every call, note and change, newest first.">
+            <div className="mb-4 flex flex-col gap-2">
+              <label htmlFor="load-note" className="text-xs font-semibold uppercase tracking-wide text-slate-500">Add a call or note</label>
+              <textarea
+                id="load-note"
+                rows={2}
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder="e.g. Called broker, pickup # is 55812"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy || !noteText.trim()} onClick={() => addNote('call')} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+                  <PhoneCall className="h-4 w-4" aria-hidden="true" /> Log call
+                </button>
+                <button type="button" disabled={busy || !noteText.trim()} onClick={() => addNote('note')} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800">
+                  <MessageSquarePlus className="h-4 w-4" aria-hidden="true" /> Add note
+                </button>
+              </div>
+            </div>
+            {c.callNotes.trim() && (
+              <p className="mb-3 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
+                <span className="font-semibold">Notes from the Call Desk:</span> {c.callNotes}
+              </p>
+            )}
+            <ol className="flex flex-col gap-3">
+              {timeline.map((t) => (
+                <li key={t.id} className="border-l-2 border-slate-200 pl-3 text-sm dark:border-slate-700">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {when(t.at)} · <span className="font-semibold">{t.title}</span>
+                    {t.by && ` · ${t.by}`}
+                  </p>
+                  {t.lines.map((line, i) => (
+                    <p key={i} className={t.kind === 'change' ? '' : 'whitespace-pre-wrap'}>{line}</p>
+                  ))}
+                  {t.reason && <p className="text-xs text-slate-500 dark:text-slate-400">Reason: {t.reason}</p>}
+                </li>
+              ))}
+            </ol>
+          </SectionCard>
         </div>
-      </SectionCard>
-
-      <SectionCard title="Extra charges (accessorials)">
-        {accessorials.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">None marked as applying.</p>
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {accessorials.map((a) => (
-              <li key={a.id}>
-                <span className="font-semibold">{a.customName || a.id.replace(/_/g, ' ')}</span>: {show(a.amount)}
-                {a.freeTimeHours && ` · ${a.freeTimeHours} h free`}
-                {a.condition && ` · ${a.condition}`}
-                {a.confirmedInWriting ? ' · confirmed in writing' : ' · not confirmed in writing'}
-              </li>
-            ))}
-          </ul>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Tracking & notes">
-        <Facts
-          rows={[
-            ['Tracking app', c.tracking.appRequired === 'yes' ? show(c.tracking.appName) : yn(c.tracking.appRequired)],
-            ['Check calls', show(c.tracking.checkCallFrequency)],
-          ]}
-        />
-        <p className="mt-3 whitespace-pre-wrap text-sm">{c.callNotes.trim() ? c.callNotes : 'No call notes.'}</p>
-      </SectionCard>
+      </div>
     </main>
   );
 }
