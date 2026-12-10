@@ -1,0 +1,43 @@
+import { deleteRecord, getRecord, updateRecord } from '@/lib/db';
+import { handleStorageError, parseCollection, readFieldsBody } from '@/lib/http';
+
+type Ctx = RouteContext<'/api/records/[collection]/[id]'>;
+
+/** GET /api/records/carriers/<id> → one carrier */
+export async function GET(_request: Request, ctx: Ctx) {
+  const { collection, id } = await ctx.params;
+  const parsed = parseCollection(collection);
+  if ('error' in parsed) return parsed.error;
+  try {
+    return Response.json({ record: await getRecord(parsed.collection, id) });
+  } catch (error) {
+    return handleStorageError(error);
+  }
+}
+
+/** PATCH /api/records/carriers/<id>  body: {"fields": {changed fields only}, "reason": "optional"} */
+export async function PATCH(request: Request, ctx: Ctx) {
+  const { collection, id } = await ctx.params;
+  const parsed = parseCollection(collection);
+  if ('error' in parsed) return parsed.error;
+  const body = await readFieldsBody(request);
+  if ('error' in body) return body.error;
+  try {
+    return Response.json({ record: await updateRecord(parsed.collection, id, body.fields, body.reason) });
+  } catch (error) {
+    return handleStorageError(error);
+  }
+}
+
+/** DELETE /api/records/carriers/<id>?reason=Duplicate → removes it (the activity log keeps a copy) */
+export async function DELETE(request: Request, ctx: Ctx) {
+  const { collection, id } = await ctx.params;
+  const parsed = parseCollection(collection);
+  if ('error' in parsed) return parsed.error;
+  const reason = new URL(request.url).searchParams.get('reason');
+  try {
+    return Response.json({ record: await deleteRecord(parsed.collection, id, reason) });
+  } catch (error) {
+    return handleStorageError(error);
+  }
+}

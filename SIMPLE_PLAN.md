@@ -66,9 +66,9 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** every menu item opens, and Module 1 still works exactly as before
 
 ### Step 2: Saving data
-- [ ] One small storage file (`src/lib/db.ts`) that reads and writes `.data/db.json`
-- [ ] Simple API routes: list, create, update, delete for each record type
-- [ ] Every change is written to an **activity log** (what changed, when, why)
+- [x] One small storage file (`src/lib/db.ts`) that reads and writes `.data/db.json`
+- [x] Simple API routes: list, create, update, delete for each record type
+- [x] Every change is written to an **activity log** (what changed, when, why)
 - **Test:** add a record, restart the app, and the record is still there
 
 ### Step 3: Carriers (company documents)
