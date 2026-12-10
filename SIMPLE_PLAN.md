@@ -93,9 +93,9 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** a 26 ft box truck with a 10,000 lb payload warns on a 12,000 lb load
 
 ### Step 5: Brokers
-- [ ] Broker: company, MC, contacts, phone/email, payment terms, quick-pay, where to send invoices
-- [ ] Carrier packet status **per carrier**: Not sent / Sent / Approved / Rejected
-- [ ] Notes (for example "slow payer" or "always asks for COI with additional insured")
+- [x] Broker: company, MC, contacts, phone/email, payment terms, quick-pay, where to send invoices
+- [x] Carrier packet status **per carrier**: Not sent / Sent / Approved / Rejected
+- [x] Notes (for example "slow payer" or "always asks for COI with additional insured")
 - **Test:** the same broker shows "Approved" for Carrier A and "Not sent" for Carrier B
 
 ### Step 6: "Save to Load" button in Module 1
