@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local server dispatch store & private files
+/.data/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
