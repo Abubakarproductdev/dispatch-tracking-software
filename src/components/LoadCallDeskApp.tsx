@@ -8,7 +8,12 @@ import {
   Package,
   Info,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import type { LoadDraft, TruckProfile } from '@/types/load';
+import type { Carrier } from '@/types/carrier';
+import type { Truck } from '@/types/fleet';
+import { fetchRecords } from '@/lib/api';
+import { toTruckProfile, withTruckDefaults } from '@/lib/fleet';
 import {
   DEFAULT_TRUCK_PROFILES,
   createEmptyLoadDraft,
@@ -51,6 +56,46 @@ const TABS = [
 
 const emptySubscribe = () => () => {};
 
+/**
+ * Switching trucks: copy the truck's equipment/location/rate targets into the draft,
+ * but only overwrite equipment and location if the dispatcher had not changed them.
+ */
+function applyTruckToDraft(
+  prev: LoadDraft,
+  prevTruck: TruckProfile | undefined,
+  nextTruck: TruckProfile
+): LoadDraft {
+  const shouldSyncLoadEquip =
+    !prevTruck || prev.loadBasics.equipmentRequired === prevTruck.equipment;
+
+  const shouldSyncLocation =
+    !prev.miles.currentTruckLocation.trim() ||
+    (prevTruck && prev.miles.currentTruckLocation === prevTruck.baseLocation);
+
+  return {
+    ...prev,
+    selectedTruckId: nextTruck.id,
+    loadBasics: shouldSyncLoadEquip
+      ? {
+          ...prev.loadBasics,
+          equipmentRequired: nextTruck.equipment,
+          requiredLengthFeet: nextTruck.lengthFeet,
+        }
+      : prev.loadBasics,
+    miles: shouldSyncLocation
+      ? {
+          ...prev.miles,
+          currentTruckLocation: nextTruck.baseLocation,
+        }
+      : prev.miles,
+    rate: {
+      ...prev.rate,
+      carrierMinTargetPerTotalMile: nextTruck.minTargetPerTotalMile,
+      operatingCostPerMile: nextTruck.operatingCostPerMile,
+    },
+  };
+}
+
 export function LoadCallDeskApp() {
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -91,6 +136,45 @@ function LoadCallDeskClient() {
   const [truckModalOpen, setTruckModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string>('');
+  // true when the trucks come from the Drivers & Trucks page instead of this browser
+  const [trucksFromDispatchDesk, setTrucksFromDispatchDesk] = useState(false);
+  const router = useRouter();
+
+  // Use the trucks saved on the Drivers & Trucks page, if there are any.
+  // Out-of-service trucks are left out so they cannot be picked for a load.
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([fetchRecords<Truck>('trucks'), fetchRecords<Carrier>('carriers')])
+      .then(([savedTrucks, carriers]) => {
+        if (cancelled) return;
+        const carrierNames = new Map(carriers.map((c) => [c.id, c.companyName]));
+        const profiles = savedTrucks
+          .map((t) => ({ ...withTruckDefaults(t), id: t.id }))
+          .filter((t) => t.status !== 'out_of_service')
+          .map((t) => toTruckProfile(t, (t.carrierId && carrierNames.get(t.carrierId)) || 'No carrier set'));
+        if (profiles.length === 0) return;
+        setTrucks(profiles);
+        setTrucksFromDispatchDesk(true);
+        setDraft((prev) => {
+          if (profiles.some((p) => p.id === prev.selectedTruckId)) return prev;
+          return { ...applyTruckToDraft(prev, undefined, profiles[0]), selectedCarrierFilter: 'all' };
+        });
+      })
+      .catch(() => {
+        // Server not reachable: keep using this browser's truck profiles.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openTruckProfiles = () => {
+    if (trucksFromDispatchDesk) {
+      router.push('/drivers-trucks');
+    } else {
+      setTruckModalOpen(true);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -183,37 +267,7 @@ function LoadCallDeskClient() {
 
     updateDraft((prev) => {
       const prevTruck = trucks.find((t) => t.id === prev.selectedTruckId);
-      const shouldSyncLoadEquip =
-        !prevTruck ||
-        prev.loadBasics.equipmentRequired === prevTruck.equipment;
-
-      const shouldSyncLocation =
-        !prev.miles.currentTruckLocation.trim() ||
-        (prevTruck &&
-          prev.miles.currentTruckLocation === prevTruck.baseLocation);
-
-      return {
-        ...prev,
-        selectedTruckId: nextTruck.id,
-        loadBasics: shouldSyncLoadEquip
-          ? {
-              ...prev.loadBasics,
-              equipmentRequired: nextTruck.equipment,
-              requiredLengthFeet: nextTruck.lengthFeet,
-            }
-          : prev.loadBasics,
-        miles: shouldSyncLocation
-          ? {
-              ...prev.miles,
-              currentTruckLocation: nextTruck.baseLocation,
-            }
-          : prev.miles,
-        rate: {
-          ...prev.rate,
-          carrierMinTargetPerTotalMile: nextTruck.minTargetPerTotalMile,
-          operatingCostPerMile: nextTruck.operatingCostPerMile,
-        },
-      };
+      return applyTruckToDraft(prev, prevTruck, nextTruck);
     });
   };
 
@@ -281,7 +335,7 @@ function LoadCallDeskClient() {
         onSaveDraftToList={handleSaveDraftToList}
         savedLoadsCount={savedLoads.length}
         onOpenSavedLoads={() => setSavedModalOpen(true)}
-        onOpenTruckProfiles={() => setTruckModalOpen(true)}
+        onOpenTruckProfiles={openTruckProfiles}
         onExportCsv={handleExportCsv}
         onExportJson={handleExportJson}
         onPrintSheet={handlePrintSheet}
@@ -298,7 +352,7 @@ function LoadCallDeskClient() {
         selectedTruckId={draft.selectedTruckId}
         onCarrierFilterChange={handleCarrierFilterChange}
         onTruckChange={handleSelectTruck}
-        onOpenTruckProfiles={() => setTruckModalOpen(true)}
+        onOpenTruckProfiles={openTruckProfiles}
         compatibilityIssues={compatibilityIssues}
       />
 

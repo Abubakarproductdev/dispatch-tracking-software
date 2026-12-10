@@ -29,6 +29,15 @@ export function loadTruckProfiles(): TruckProfile[] {
   return DEFAULT_TRUCK_PROFILES;
 }
 
+/** Only the truck profiles the user saved in the Call Desk (never the built-in samples). */
+export function loadUserSavedTruckProfiles(): TruckProfile[] {
+  if (typeof window === 'undefined') return [];
+  const parsed = safeParse<TruckProfile[]>(
+    window.localStorage.getItem(STORAGE_KEYS.TRUCK_PROFILES)
+  );
+  return Array.isArray(parsed) ? parsed : [];
+}
+
 export function saveTruckProfiles(profiles: TruckProfile[]): void {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(

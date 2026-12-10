@@ -81,15 +81,15 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** a carrier missing a COI shows "Not ready: COI missing"
 
 ### Step 4: Drivers & trucks
-- [ ] Driver: name, phone, CDL, endorsements (tanker, hazmat), assigned truck, available / on load / off
-- [ ] Truck types from your notes, with defaults you can edit:
+- [x] Driver: name, phone, CDL, endorsements (tanker, hazmat), assigned truck, available / on load / off
+- [x] Truck types from your notes, with defaults you can edit:
   - **Reefer**: 48–53 ft, temperature range
   - **Dry van**: 48–53 ft
   - **Flatbed**: 48–53 ft, tarps/chains
   - **Power only**: no trailer
   - **Box truck**: 18 / 22 / 24 / 26 ft, payload about 7,400–10,000 lbs, liftgate / pallet jack
-- [ ] Each truck belongs to one carrier
-- [ ] Connect Module 1's existing truck profiles to these trucks
+- [x] Each truck belongs to one carrier
+- [x] Connect Module 1's existing truck profiles to these trucks
 - **Test:** a 26 ft box truck with a 10,000 lb payload warns on a 12,000 lb load
 
 ### Step 5: Brokers
