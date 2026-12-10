@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 import type { LoadDraft, TruckProfile } from '@/types/load';
 import type { Carrier } from '@/types/carrier';
 import type { Truck } from '@/types/fleet';
-import { fetchRecords } from '@/lib/api';
+import { fetchRecords, saveCallToLoads } from '@/lib/api';
 import { toTruckProfile, withTruckDefaults } from '@/lib/fleet';
 import {
   DEFAULT_TRUCK_PROFILES,
@@ -284,6 +284,29 @@ function LoadCallDeskClient() {
     showToast('Load saved to Saved Loads on this browser.');
   };
 
+  const [savingToLoads, setSavingToLoads] = useState(false);
+
+  /** Creates (or updates) a load on the Loads page with everything typed on this call. */
+  const handleSaveToLoads = async () => {
+    setSavingToLoads(true);
+    try {
+      const result = await saveCallToLoads(draft);
+      const brokerText = result.broker
+        ? result.broker.created
+          ? ` New broker "${result.broker.name}" added to Brokers.`
+          : ` Linked to broker "${result.broker.name}".`
+        : ' No broker name entered yet.';
+      const carrierText = result.carrierName ? ` Carrier: ${result.carrierName}.` : ' Carrier not linked (pick a saved truck).';
+      showToast(
+        `${result.updatedExisting ? 'Load updated on the Loads page.' : 'Load saved to the Loads page.'}${brokerText}${carrierText}`
+      );
+    } catch (error) {
+      showToast(`Could not save to Loads: ${error instanceof Error ? error.message : 'unknown error'}. Your call is still here.`);
+    } finally {
+      setSavingToLoads(false);
+    }
+  };
+
   const handleSaveTruckProfiles = (nextProfiles: TruckProfile[]) => {
     setTrucks(nextProfiles);
     saveTruckProfiles(nextProfiles);
@@ -333,6 +356,8 @@ function LoadCallDeskClient() {
         }}
         onNewLoad={handleNewLoad}
         onSaveDraftToList={handleSaveDraftToList}
+        onSaveToLoads={handleSaveToLoads}
+        savingToLoads={savingToLoads}
         savedLoadsCount={savedLoads.length}
         onOpenSavedLoads={() => setSavedModalOpen(true)}
         onOpenTruckProfiles={openTruckProfiles}

@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/components/layout/ComingSoon';
+import { LoadsPage } from '@/components/loads/LoadsPage';
 
-export default function LoadsPage() {
-  return <ComingSoon href="/loads" />;
+export default function Page() {
+  return <LoadsPage />;
 }

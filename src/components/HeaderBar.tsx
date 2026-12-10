@@ -11,6 +11,7 @@ import {
   Truck,
   ChevronDown,
   Save,
+  ListPlus,
 } from 'lucide-react';
 
 interface HeaderBarProps {
@@ -18,6 +19,8 @@ interface HeaderBarProps {
   onDispatcherNameChange: (name: string) => void;
   onNewLoad: () => void;
   onSaveDraftToList: () => void;
+  onSaveToLoads: () => void;
+  savingToLoads: boolean;
   savedLoadsCount: number;
   onOpenSavedLoads: () => void;
   onOpenTruckProfiles: () => void;
@@ -34,6 +37,8 @@ export function HeaderBar({
   onDispatcherNameChange,
   onNewLoad,
   onSaveDraftToList,
+  onSaveToLoads,
+  savingToLoads,
   savedLoadsCount,
   onOpenSavedLoads,
   onOpenTruckProfiles,
@@ -139,6 +144,17 @@ export function HeaderBar({
           >
             <Save className="h-3.5 w-3.5" />
             <span>Save Load</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onSaveToLoads}
+            disabled={savingToLoads}
+            title="Create a load on the Loads page with everything typed on this call"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
+          >
+            <ListPlus className="h-3.5 w-3.5" />
+            <span>{savingToLoads ? 'Saving…' : 'Save to Loads'}</span>
           </button>
 
           <button

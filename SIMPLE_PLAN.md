@@ -99,9 +99,9 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** the same broker shows "Approved" for Carrier A and "Not sent" for Carrier B
 
 ### Step 6: "Save to Load" button in Module 1
-- [ ] Add one button to Module 1
-- [ ] It creates a load with **everything** already typed (broker, stops, freight, miles, rate, lumper, accessorials, notes), so nothing is typed twice
-- [ ] It matches or creates the broker, and links the selected truck to its carrier
+- [x] Add one button to Module 1
+- [x] It creates a load with **everything** already typed (broker, stops, freight, miles, rate, lumper, accessorials, notes), so nothing is typed twice
+- [x] It matches or creates the broker, and links the selected truck to its carrier
 - **Test:** fill in a call, click the button, and the load appears in Loads with all the same details
 
 ### Step 7: Loads list + Load page (the most important screen)

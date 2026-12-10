@@ -66,3 +66,14 @@ export async function fetchActivity(filter: { collection?: CollectionName; recor
   const data = await request<{ activity: ActivityEntry[] }>(`/api/activity?${params}`);
   return data.activity;
 }
+
+/** The Call Desk "Save to Loads" button. */
+export async function saveCallToLoads(draft: unknown) {
+  return request<{
+    load: DbRecord & { id: string };
+    updatedExisting: boolean;
+    broker: { id: string; name: string; created: boolean } | null;
+    carrierName: string;
+    truckLabel: string;
+  }>('/api/loads/from-call-desk', { method: 'POST', body: JSON.stringify({ draft }) });
+}
