@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
+import { Suspense } from 'react';
+import { AppSidebar } from '@/components/layout/AppSidebar';
 import './globals.css';
 
 const geistSans = Geist({
@@ -13,9 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'LoadCall Desk — Freight Dispatcher Load Booking Assistant',
+  title: 'Dispatch Desk',
   description:
-    'Fast, front-end-only load booking checklist, rate calculator, truck compatibility checker, and live broker call script for truck dispatchers.',
+    'Dispatch operations workspace for truck dispatchers: broker calls, carriers, loads, tracking, documents and invoices.',
 };
 
 export default function RootLayout({
@@ -29,7 +31,13 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="flex min-h-full flex-col lg:flex-row">
+        <Suspense fallback={null}>
+          <AppSidebar />
+        </Suspense>
+        {/* Each page renders its own <main> (Module 1 already has one). */}
+        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      </body>
     </html>
   );
 }

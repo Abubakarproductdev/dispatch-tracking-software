@@ -1,5 +1,5 @@
-import { LoadCallDeskApp } from '@/components/LoadCallDeskApp';
+import { ComingSoon } from '@/components/layout/ComingSoon';
 
-export default function Home() {
-  return <LoadCallDeskApp />;
+export default function DashboardPage() {
+  return <ComingSoon href="/" />;
 }

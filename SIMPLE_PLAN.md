@@ -60,9 +60,9 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - [x] Committed a clean, working Module 1
 
 ### Step 1: App shell (menu + pages)
-- [ ] Left menu: Dashboard · Call Desk (Module 1) · Loads · Carriers · Drivers & Trucks · Brokers · Problems · Invoices
-- [ ] Move Module 1 to the **Call Desk** page, unchanged
-- [ ] Each other page shows "Coming soon" for now
+- [x] Left menu: Dashboard · Call Desk (Module 1) · Loads · Carriers · Drivers & Trucks · Brokers · Problems · Invoices
+- [x] Move Module 1 to the **Call Desk** page, unchanged
+- [x] Each other page shows "Coming soon" for now
 - **Test:** every menu item opens, and Module 1 still works exactly as before
 
 ### Step 2: Saving data
