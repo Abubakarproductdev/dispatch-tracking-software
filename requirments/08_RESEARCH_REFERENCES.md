@@ -1,0 +1,83 @@
+# 08 — Research References
+
+Reviewed on **10 December 2026**. Primary sources are preferred for legal/regulatory points. Industry sources are used for common commercial paperwork and workflow examples; they are not statutes or universal rules.
+
+## FMCSA / U.S. DOT primary sources
+
+1. **Hours of Service summary** — property-carrying driver limits and common exceptions.  
+   https://www.fmcsa.dot.gov/regulations/hours-service/summary-hours-service-regulations
+
+2. **FMCSA Hours of Service page** — general HOS guidance and short-haul/adverse conditions overview.  
+   https://www.fmcsa.dot.gov/hours-service
+
+3. **Electronic Logging Device rule overview** — applicability and exceptions.  
+   https://www.fmcsa.dot.gov/hours-service/elds/general-information-about-eld-rule
+
+4. **FMCSA final guidance: broker vs bona fide agent / dispatch services (16 June 2023)** — fact-specific analysis of whether a dispatch service acts as a bona fide agent or broker.  
+   https://www.fmcsa.dot.gov/newsroom/fmcsa-issues-final-guidance-clarifying-broker-and-bona-fide-agents-definitions
+
+5. **Federal Register final dispatch services guidance (16 June 2023)** — full text.  
+   https://www.govinfo.gov/content/pkg/FR-2023-06-16/pdf/2023-13080.pdf
+
+6. **FMCSA Licensing & Insurance / Registration Alerts** — official source for issued operating authority status.  
+   https://www.fmcsa.dot.gov/registration/registration-alerts
+
+7. **FMCSA insurance filing requirements** — financial responsibility requirements vary by authority type, vehicle and cargo.  
+   https://www.fmcsa.dot.gov/registration/insurance-filing-requirements
+
+8. **FMCSA registration forms** — BOC-3, insurance forms and other registration filings.  
+   https://www.fmcsa.dot.gov/registration/registration-forms
+
+9. **BOC-3 explanation** — process-agent designation and filing details.  
+   https://www.fmcsa.dot.gov/registration/form-boc-3-designation-agents-service-process
+
+10. **FMCSA Driver Qualification File Checklist** — carrier driver qualification record overview.  
+    https://csa.fmcsa.dot.gov/safetyplanner/GetFile.aspx?d=44
+
+11. **FMCSA Drug & Alcohol Clearinghouse employer FAQ** — pre-employment and annual queries; owner-operator/C/TPA requirements.  
+    https://clearinghouse.fmcsa.dot.gov/FAQ/Topics/Employer
+
+12. **FMCSA inspection, repair and maintenance regulation (49 CFR Part 396)** — carrier maintenance/inspection duties and records.  
+    https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-396
+
+13. **FMCSA cargo securement (49 CFR Part 393, Subpart I)** — load securement requirements.  
+    https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-393/subpart-I
+
+14. **FMCSA hazmat compliance guide** — shipping papers, emergency response information and driver/training considerations.  
+    https://www.fmcsa.dot.gov/regulations/hazardous-materials/how-comply-federal-hazardous-materials-regulations
+
+15. **Hazardous Materials emergency response information** — PHMSA overview.  
+    https://www.phmsa.dot.gov/regulatory-compliance/phmsa-guidance/hazardous-materials-emergency-response-information
+
+## Industry workflow / document sources
+
+16. **Truckstop: Carrier onboarding and monitoring** — common broker onboarding steps and documents (broker-carrier agreement, W-9, insurance proof and authority checks).  
+    https://truckstop.com/blog/carrier-onboarding-monitoring/
+
+17. **Truckstop: Broker-carrier packets** — common packet contents and setup process.  
+    https://truckstop.com/blog/broker-carrier-packets/
+
+18. **Truckstop: Freight billing process for brokers** — typical sequence of rate confirmation, delivery proof, invoice and payment.  
+    https://truckstop.com/blog/freight-billing-process-for-brokers/
+
+19. **DAT: Choosing a trucking factoring company** — paperwork commonly requested by factors (rate confirmation, POD, scale ticket, lumper receipt, invoice).  
+    https://www.dat.com/resources/choose-the-right-trucking-factoring-company
+
+20. **DAT One Help Center: DAT Assurance documentation FAQ** — sample collection documents for freight-payment recovery.  
+    https://one.support.dat.com/9-dat-directory-182bd3a4/dat-assurance-1d0fa73b/dat-assurance-faq-bba8ca33
+
+21. **CTAC: Documenting detention, layover, TONU and lumper charges** — recent industry guidance on approvals, receipts and revised rate confirmations.  
+    https://ctaca.org/en/content-hub/detention-layover-tonu-lumper-charges
+
+## How to interpret these sources
+
+- FMCSA/eCFR sources describe rules and official requirements. They should govern regulatory language in the app, subject to current counsel/compliance review.
+- Truckstop and DAT sources describe common broker/carrier commercial workflows. They do not prove that every broker requires the same packet or the same invoice documents.
+- A `Driver Dispatch Sheet` is specified here as an internal operational document generated by the dispatch team. The sources do not establish a single government-mandated dispatch-sheet template.
+- The software should keep company policy and broker-specific instructions configurable rather than treating these common practices as universal law.
+
+22. **49 CFR 383.93 — CDL endorsements** — tanker, hazmat and other endorsements are issued to drivers' CDLs where the vehicle/operation requires them.  
+    https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol5/xhtml/CFR-2025-title49-vol5-sec383-93.html
+
+23. **FMCSA: What are Consortium/Third-Party Administrators?** — DOT drug/alcohol programme service-agent role.  
+    https://www.fmcsa.dot.gov/regulations/drug-alcohol-testing/what-are-consortiumthird-party-administrators

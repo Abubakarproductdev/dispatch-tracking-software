@@ -1,0 +1,459 @@
+'use client';
+
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  Building2,
+  Calculator,
+  ClipboardList,
+  Package,
+  Info,
+} from 'lucide-react';
+import type { LoadDraft, TruckProfile } from '@/types/load';
+import {
+  DEFAULT_TRUCK_PROFILES,
+  createEmptyLoadDraft,
+} from '@/lib/defaults';
+import { calculateLoadRate } from '@/lib/calculations';
+import { checkTruckCompatibility } from '@/lib/compatibility';
+import { evaluateBookingStatus } from '@/lib/bookingStatus';
+import { buildLoadCsvExport, buildLoadJsonExport, downloadTextFile } from '@/lib/export';
+import {
+  clearAllLocalData,
+  deleteSavedLoad,
+  loadCurrentDraft,
+  loadDispatcherName,
+  loadSavedLoads,
+  loadThemePreference,
+  loadTruckProfiles,
+  saveCurrentDraft,
+  saveDispatcherName,
+  saveLoadToSavedList,
+  saveThemePreference,
+  saveTruckProfiles,
+} from '@/lib/storage';
+import { HeaderBar } from './HeaderBar';
+import { TruckSelectorStrip } from './TruckSelectorStrip';
+import { SectionBrokerLoad } from './sections/SectionBrokerLoad';
+import { SectionFreightStops } from './sections/SectionFreightStops';
+import { SectionRequirements } from './sections/SectionRequirements';
+import { SectionRateAndBooking } from './sections/SectionRateAndBooking';
+import { CallCompanionPanel } from './CallCompanionPanel';
+import { TruckProfilesModal } from './modals/TruckProfilesModal';
+import { SavedLoadsModal } from './modals/SavedLoadsModal';
+import { PrintableLoadSheet } from './PrintableLoadSheet';
+
+const TABS = [
+  { id: 0, label: '1. Broker & Load', icon: Building2 },
+  { id: 1, label: '2. Freight & Stops', icon: Package },
+  { id: 2, label: '3. Requirements & Extra Charges', icon: ClipboardList },
+  { id: 3, label: '4. Rate Calculator & Booking Check', icon: Calculator },
+];
+
+const emptySubscribe = () => () => {};
+
+export function LoadCallDeskApp() {
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  if (!isClient) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 text-sm font-semibold text-slate-500">
+        Loading LoadCall Desk...
+      </div>
+    );
+  }
+
+  return <LoadCallDeskClient />;
+}
+
+function LoadCallDeskClient() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    loadThemePreference()
+  );
+  const [trucks, setTrucks] = useState<TruckProfile[]>(() =>
+    loadTruckProfiles()
+  );
+  const [draft, setDraft] = useState<LoadDraft>(() => {
+    const loadedTrucks = loadTruckProfiles();
+    const loadedDraft = loadCurrentDraft(loadedTrucks);
+    const dispName = loadDispatcherName();
+    return loadedDraft.dispatcherName
+      ? loadedDraft
+      : { ...loadedDraft, dispatcherName: dispName };
+  });
+  const [savedLoads, setSavedLoads] = useState<LoadDraft[]>(() =>
+    loadSavedLoads()
+  );
+  const [activeTab, setActiveTab] = useState<number>(0);
+  const [truckModalOpen, setTruckModalOpen] = useState(false);
+  const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string>('');
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? '' : prev));
+    }, 3000);
+  };
+
+  // Apply dark mode class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    saveThemePreference(theme);
+  }, [theme]);
+
+  // Auto-save current draft after changes
+  useEffect(() => {
+    saveCurrentDraft(draft);
+  }, [draft]);
+
+  const updateDraft = (updater: (prev: LoadDraft) => LoadDraft) => {
+    setDraft((prev) => {
+      const next = updater(prev);
+      return {
+        ...next,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  };
+
+  const activeTruck = useMemo(
+    () => trucks.find((t) => t.id === draft.selectedTruckId) ?? trucks[0] ?? null,
+    [trucks, draft.selectedTruckId]
+  );
+
+  const calc = useMemo(
+    () =>
+      calculateLoadRate({
+        deadheadToPickup: draft.miles.deadheadToPickup,
+        loadedMiles: draft.miles.loadedMiles,
+        emptyAfterDelivery: draft.miles.emptyAfterDelivery,
+        extraRepositionMiles: draft.miles.extraRepositionMiles,
+        mileageConfirmed: draft.miles.mileageConfirmed,
+        brokerBaseRate: draft.rate.brokerBaseRate,
+        confirmedAdditionalCarrierPay: draft.rate.confirmedAdditionalCarrierPay,
+        lumperReimbursement: draft.rate.lumperReimbursement,
+        carrierMinTargetPerTotalMile: draft.rate.carrierMinTargetPerTotalMile,
+        operatingCostPerMile: draft.rate.operatingCostPerMile,
+        fixedTripExpenses: draft.rate.fixedTripExpenses,
+        desiredMarginPercent: draft.rate.desiredMarginPercent,
+        negotiationBufferPercent: draft.rate.negotiationBufferPercent,
+        marketLowPerLoadedMile: draft.rate.marketLowPerLoadedMile,
+        marketAvgPerLoadedMile: draft.rate.marketAvgPerLoadedMile,
+        marketHighPerLoadedMile: draft.rate.marketHighPerLoadedMile,
+        marketSource: draft.rate.marketSource,
+        marketCheckedAt: draft.rate.marketCheckedAt,
+      }),
+    [draft.miles, draft.rate]
+  );
+
+  const compatibilityIssues = useMemo(
+    () => checkTruckCompatibility(draft, activeTruck),
+    [draft, activeTruck]
+  );
+
+  const bookingEval = useMemo(() => evaluateBookingStatus(draft), [draft]);
+
+  const handleCarrierFilterChange = (carrier: string) => {
+    const matching =
+      carrier === 'all'
+        ? trucks
+        : trucks.filter((t) => t.carrierName === carrier);
+    const nextTruck = matching[0] ?? activeTruck;
+    updateDraft((prev) => ({
+      ...prev,
+      selectedCarrierFilter: carrier,
+    }));
+    if (nextTruck && nextTruck.id !== draft.selectedTruckId) {
+      handleSelectTruck(nextTruck.id);
+    }
+  };
+
+  const handleSelectTruck = (truckId: string) => {
+    const nextTruck = trucks.find((t) => t.id === truckId);
+    if (!nextTruck) return;
+
+    updateDraft((prev) => {
+      const prevTruck = trucks.find((t) => t.id === prev.selectedTruckId);
+      const shouldSyncLoadEquip =
+        !prevTruck ||
+        prev.loadBasics.equipmentRequired === prevTruck.equipment;
+
+      const shouldSyncLocation =
+        !prev.miles.currentTruckLocation.trim() ||
+        (prevTruck &&
+          prev.miles.currentTruckLocation === prevTruck.baseLocation);
+
+      return {
+        ...prev,
+        selectedTruckId: nextTruck.id,
+        loadBasics: shouldSyncLoadEquip
+          ? {
+              ...prev.loadBasics,
+              equipmentRequired: nextTruck.equipment,
+              requiredLengthFeet: nextTruck.lengthFeet,
+            }
+          : prev.loadBasics,
+        miles: shouldSyncLocation
+          ? {
+              ...prev.miles,
+              currentTruckLocation: nextTruck.baseLocation,
+            }
+          : prev.miles,
+        rate: {
+          ...prev.rate,
+          carrierMinTargetPerTotalMile: nextTruck.minTargetPerTotalMile,
+          operatingCostPerMile: nextTruck.operatingCostPerMile,
+        },
+      };
+    });
+  };
+
+  const handleNewLoad = () => {
+    const fresh = createEmptyLoadDraft(activeTruck, draft.dispatcherName);
+    setDraft(fresh);
+    setActiveTab(0);
+    showToast('Started a fresh load draft.');
+  };
+
+  const handleSaveDraftToList = () => {
+    const nextList = saveLoadToSavedList(draft);
+    setSavedLoads(nextList);
+    showToast('Load saved to Saved Loads on this browser.');
+  };
+
+  const handleSaveTruckProfiles = (nextProfiles: TruckProfile[]) => {
+    setTrucks(nextProfiles);
+    saveTruckProfiles(nextProfiles);
+    showToast('Truck profiles saved.');
+  };
+
+  const handleDeleteSavedLoad = (loadId: string) => {
+    const next = deleteSavedLoad(loadId);
+    setSavedLoads(next);
+    showToast('Saved load deleted.');
+  };
+
+  const handleClearAllData = () => {
+    clearAllLocalData();
+    setTrucks(DEFAULT_TRUCK_PROFILES);
+    setSavedLoads([]);
+    setDraft(createEmptyLoadDraft(DEFAULT_TRUCK_PROFILES[0]));
+    setActiveTab(0);
+    showToast('All local browser data cleared.');
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildLoadCsvExport(draft, calc, activeTruck);
+    const idSlug = draft.broker.loadId.trim() || draft.id;
+    downloadTextFile(csv, `load-${idSlug}.csv`, 'text/csv;charset=utf-8;');
+    showToast('Exported CSV load summary.');
+  };
+
+  const handleExportJson = () => {
+    const json = buildLoadJsonExport(draft, calc, activeTruck);
+    const idSlug = draft.broker.loadId.trim() || draft.id;
+    downloadTextFile(json, `load-${idSlug}.json`, 'application/json');
+    showToast('Exported JSON load data.');
+  };
+
+  const handlePrintSheet = () => {
+    window.print();
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <HeaderBar
+        dispatcherName={draft.dispatcherName}
+        onDispatcherNameChange={(name) => {
+          saveDispatcherName(name);
+          updateDraft((prev) => ({ ...prev, dispatcherName: name }));
+        }}
+        onNewLoad={handleNewLoad}
+        onSaveDraftToList={handleSaveDraftToList}
+        savedLoadsCount={savedLoads.length}
+        onOpenSavedLoads={() => setSavedModalOpen(true)}
+        onOpenTruckProfiles={() => setTruckModalOpen(true)}
+        onExportCsv={handleExportCsv}
+        onExportJson={handleExportJson}
+        onPrintSheet={handlePrintSheet}
+        theme={theme}
+        onToggleTheme={() =>
+          setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+        }
+        lastSavedAt={draft.updatedAt}
+      />
+
+      <TruckSelectorStrip
+        trucks={trucks}
+        selectedCarrierFilter={draft.selectedCarrierFilter}
+        selectedTruckId={draft.selectedTruckId}
+        onCarrierFilterChange={handleCarrierFilterChange}
+        onTruckChange={handleSelectTruck}
+        onOpenTruckProfiles={() => setTruckModalOpen(true)}
+        compatibilityIssues={compatibilityIssues}
+      />
+
+      {toastMessage && (
+        <div
+          role="status"
+          className="no-print fixed bottom-4 right-4 z-50 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-blue-600"
+        >
+          {toastMessage}
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="no-print mx-auto w-full max-w-[1440px] flex-1 px-4 py-4 sm:px-6">
+        {/* 4 Section Tabs */}
+        <nav
+          aria-label="Load Call Sections"
+          className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4"
+        >
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-all sm:text-sm ${
+                  active
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+          {/* Active Section Work Area */}
+          <div className="xl:col-span-8">
+            {activeTab === 0 && (
+              <SectionBrokerLoad draft={draft} onUpdateDraft={updateDraft} />
+            )}
+            {activeTab === 1 && (
+              <SectionFreightStops
+                draft={draft}
+                calc={calc}
+                onUpdateDraft={updateDraft}
+              />
+            )}
+            {activeTab === 2 && (
+              <SectionRequirements
+                draft={draft}
+                activeTruck={activeTruck}
+                onUpdateDraft={updateDraft}
+              />
+            )}
+            {activeTab === 3 && (
+              <SectionRateAndBooking
+                draft={draft}
+                calc={calc}
+                bookingEval={bookingEval}
+                activeTruck={activeTruck}
+                onUpdateDraft={updateDraft}
+              />
+            )}
+
+            {/* Quick Prev / Next Section Navigation */}
+            <div className="mt-4 flex items-center justify-between">
+              <button
+                type="button"
+                disabled={activeTab === 0}
+                onClick={() => setActiveTab((t) => Math.max(0, t - 1))}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                ← Previous Section
+              </button>
+              <button
+                type="button"
+                disabled={activeTab === TABS.length - 1}
+                onClick={() =>
+                  setActiveTab((t) => Math.min(TABS.length - 1, t + 1))
+                }
+                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next Section →
+              </button>
+            </div>
+          </div>
+
+          {/* Persistent Live Call Script & Snapshot Companion */}
+          <div className="xl:col-span-4">
+            <div className="xl:sticky xl:top-20">
+              <CallCompanionPanel
+                draft={draft}
+                calc={calc}
+                bookingEval={bookingEval}
+                activeTruck={activeTruck}
+                onUpdateNotes={(notes) =>
+                  updateDraft((prev) => ({ ...prev, callNotes: notes }))
+                }
+                onJumpToSection={setActiveTab}
+              />
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Local Storage Privacy Footer */}
+      <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-center gap-2">
+          <Info className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+          <span>
+            <strong>
+              Data is saved in this browser on this device. It is not backed up to an online account.
+            </strong>{' '}
+            Do not store bank details, passwords, MC portal credentials, or sensitive documents.
+          </span>
+        </div>
+      </footer>
+
+      {/* Modals */}
+      <TruckProfilesModal
+        open={truckModalOpen}
+        profiles={trucks}
+        activeTruckId={draft.selectedTruckId}
+        onClose={() => setTruckModalOpen(false)}
+        onSaveProfiles={handleSaveTruckProfiles}
+        onSelectTruck={handleSelectTruck}
+      />
+
+      <SavedLoadsModal
+        open={savedModalOpen}
+        savedLoads={savedLoads}
+        currentLoadId={draft.id}
+        onClose={() => setSavedModalOpen(false)}
+        onSaveCurrentToList={handleSaveDraftToList}
+        onLoadDraft={(loaded) => {
+          setDraft(loaded);
+          showToast('Loaded saved draft.');
+        }}
+        onDeleteSavedLoad={handleDeleteSavedLoad}
+        onClearAllData={handleClearAllData}
+      />
+
+      {/* Print-only clean load sheet */}
+      <PrintableLoadSheet
+        draft={draft}
+        calc={calc}
+        bookingEval={bookingEval}
+        activeTruck={activeTruck}
+      />
+    </div>
+  );
+}
