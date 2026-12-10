@@ -72,12 +72,12 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** add a record, restart the app, and the record is still there
 
 ### Step 3: Carriers (company documents)
-- [ ] Carrier fields: company name, owner, phone, email, **MC number**, **DOT number**, interstate/intrastate, factoring yes/no
-- [ ] Document checklist with status and expiry date: **MC certificate, COI, W-9, voided check *or* NOA (if factoring)**
-- [ ] Optional permits only when they apply: **hazmat, liquor** (tanker is a *driver* CDL endorsement, so it goes on the driver)
-- [ ] Carrier status: **Not ready / Ready / Blocked**, with the reason shown
-- [ ] Warning when the COI is expired or expires within 30 days
-- [ ] Link to the FMCSA lookup page for the MC/DOT check (manual; you record who checked and when)
+- [x] Carrier fields: company name, owner, phone, email, **MC number**, **DOT number**, interstate/intrastate, factoring yes/no
+- [x] Document checklist with status and expiry date: **MC certificate, COI, W-9, voided check *or* NOA (if factoring)**
+- [x] Optional permits only when they apply: **hazmat, liquor** (tanker is a *driver* CDL endorsement, so it goes on the driver)
+- [x] Carrier status: **Not ready / Ready / Blocked**, with the reason shown
+- [x] Warning when the COI is expired or expires within 30 days
+- [x] Link to the FMCSA lookup page for the MC/DOT check (manual; you record who checked and when)
 - **Test:** a carrier missing a COI shows "Not ready: COI missing"
 
 ### Step 4: Drivers & trucks
