@@ -156,13 +156,13 @@ Each problem opens with a **ready-made step list** and a **sample message to the
 - **Test:** upload a POD to a load, and it shows on the Load page and in the invoice checklist
 
 ### Step 13: Invoices & payment
-- [ ] Invoice number (unique per carrier, no duplicates)
-- [ ] Lines: linehaul, fuel, confirmed accessorials; **lumper reimbursement on its own line**
-- [ ] **Pay to:** factoring company (if NOA) **or** carrier bank details from the voided check
-- [ ] "Ready to send" only when RC + BOL + POD (+ lumper receipt if needed) are present
-- [ ] Record: sent date, sent to (broker/factoring), due date
-- [ ] Payment: paid / partly paid (show balance) / short paid → opens a Problem
-- [ ] Print/PDF invoice package
+- [x] Invoice number (unique per carrier, no duplicates)
+- [x] Lines: linehaul, fuel, confirmed accessorials; **lumper reimbursement on its own line**
+- [x] **Pay to:** factoring company (if NOA) **or** carrier bank details from the voided check
+- [x] "Ready to send" only when RC + BOL + POD (+ lumper receipt if needed) are present
+- [x] Record: sent date, sent to (broker/factoring), due date
+- [x] Payment: paid / partly paid (show balance) / short paid → opens a Problem
+- [x] Print/PDF invoice package
 - **Test:** acceptance tests 33–37 in `requirments/07_…md`
 
 ### Step 14: Dashboard (today's work)

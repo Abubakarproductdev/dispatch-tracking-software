@@ -1,5 +1,6 @@
 import { deleteRecord, getRecord, updateRecord } from '@/lib/db';
 import { checkLoadUpdate } from '@/lib/bookingGuard';
+import { checkInvoiceSave } from '@/lib/invoiceGuard';
 import { handleStorageError, parseCollection, readFieldsBody } from '@/lib/http';
 
 type Ctx = RouteContext<'/api/records/[collection]/[id]'>;
@@ -29,6 +30,10 @@ export async function PATCH(request: Request, ctx: Ctx) {
       if (refused) {
         return Response.json({ error: `${refused.title}: ${refused.reasons.join('; ')}.`, blockers: refused.reasons }, { status: 409 });
       }
+    }
+    if (parsed.collection === 'invoices') {
+      const duplicate = await checkInvoiceSave(body.fields, id);
+      if (duplicate) return Response.json({ error: duplicate }, { status: 409 });
     }
     return Response.json({ record: await updateRecord(parsed.collection, id, body.fields, body.reason) });
   } catch (error) {

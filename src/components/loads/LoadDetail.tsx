@@ -29,6 +29,9 @@ import { LoadProblemsCard } from './LoadProblemsCard';
 import { DOC_STATUS_TONE, DocumentsPanel } from '@/components/documents/DocumentsPanel';
 import { DOC_STATUS_LABELS, docState } from '@/lib/documents';
 import type { DocumentRecord } from '@/types/document';
+import type { Invoice } from '@/types/invoice';
+import { InvoiceCard } from '@/components/invoices/InvoiceCard';
+import { invoiceState } from '@/lib/invoices';
 import { blockingProblems } from '@/lib/problems';
 import type { Problem } from '@/types/problem';
 import { sheetState } from '@/lib/driverSheet';
@@ -77,6 +80,8 @@ export function LoadDetail({ id }: { id: string }) {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [allLoads, setAllLoads] = useState<LoadRecord[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [allDocuments, setAllDocuments] = useState<DocumentRecord[]>([]);
   // Your name is kept in this browser (same as the Call Desk) and saved with each tick.
   const storedName = useSyncExternalStore(noSubscribe, loadDispatcherName, () => '');
   const [typedName, setTypedName] = useState<string | null>(null);
@@ -95,8 +100,12 @@ export function LoadDetail({ id }: { id: string }) {
       fetchRecords<Driver>('drivers'),
       fetchRecords<LoadRecord>('loads'),
       fetchRecords<Problem>('problems'),
+      fetchRecords<Invoice>('invoices'),
+      fetchRecords<DocumentRecord>('documents'),
     ])
-      .then(([b, c, t, d, loads, probs]) => {
+      .then(([b, c, t, d, loads, probs, invs, allDocs]) => {
+        setInvoices(invs);
+        setAllDocuments(allDocs);
         setProblems(probs.filter((p) => p.loadId === id));
         setAllLoads(loads.map((l) => withLoadDefaults(l)));
         setBrokers(b);
@@ -134,6 +143,7 @@ export function LoadDetail({ id }: { id: string }) {
     const r = getCarrierReadiness(withCarrierDefaults(carrierRecord));
     return { status: r.status, summary: readinessSummary(r) };
   }, [carrierRecord]);
+  const invoiceForLoad = useMemo(() => invoices.find((i) => i.loadId === id) ?? null, [invoices, id]);
   const dispatcherPhone = useSyncExternalStore(noSubscribe, loadDispatcherPhone, () => '');
   const sheet = useMemo(
     () => (load ? sheetForLoad(load, carrierRecord, drivers.find((d) => d.id === load.driverId), yourName, dispatcherPhone) : null),
@@ -150,9 +160,10 @@ export function LoadDetail({ id }: { id: string }) {
       sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state,
       blockingProblems: blockingProblems(problems),
       docs: documents,
+      invoice: invoiceForLoad ? { state: invoiceState(invoiceForLoad), dueDate: invoiceForLoad.dueDate } : null,
       freightProblemResolved: problems.some((p) => p.type === 'weight_differs' && p.status === 'closed'),
     };
-  }, [load, sheet, broker, carrierReady, allLoads, problems, documents]);
+  }, [load, sheet, broker, carrierReady, allLoads, problems, documents, invoiceForLoad]);
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const carrierNames = useMemo(() => Object.fromEntries(carriers.map((c) => [c.id, c.companyName])), [carriers]);
   const timeline = useMemo(
@@ -255,6 +266,20 @@ export function LoadDetail({ id }: { id: string }) {
     }
     const fields: Partial<LoadFields> = moved.stage !== load.stage ? { tracking, stage: moved.stage } : { tracking };
     void save(fields, fields.stage ? `${reason}. Stage moved to “${stageLabel(moved.stage)}”` : reason);
+  };
+
+  /** After an invoice change: refresh it, and move the load to Invoiced / Paid when the checklist allows. */
+  const invoiceSaved = (inv: Invoice, reason: string) => {
+    setInvoices((list) => [...list.filter((i) => i.id !== inv.id), inv]);
+    if (isExceptionStage(load.stage)) return;
+    let moved: LoadRecord = load;
+    const withInvoice = { ...ctx, invoice: { state: invoiceState(inv), dueDate: inv.dueDate } };
+    for (let i = 0; i < 2; i++) {
+      const n = getNextAction({ ...withInvoice, load: moved });
+      if (!n.canMoveTo || !['invoiced', 'paid'].includes(n.canMoveTo)) break;
+      moved = { ...moved, stage: n.canMoveTo };
+    }
+    if (moved.stage !== load.stage) void save({ stage: moved.stage }, `${reason}. Stage moved to “${stageLabel(moved.stage)}”`);
   };
 
   const workStage = isExceptionStage(load.stage) ? load.stageBeforeException ?? 'found' : load.stage;
@@ -424,6 +449,20 @@ export function LoadDetail({ id }: { id: string }) {
             </div>
           </SectionCard>
 
+          {(invoiceForLoad || bookingStageIndex(workStage) >= bookingStageIndex('delivered')) && !['cancelled', 'carrier_rejected'].includes(load.stage) && (
+            <InvoiceCard
+              load={load}
+              invoice={invoiceForLoad}
+              allInvoices={invoices}
+              carrier={carrierRecord ? { ...carrierRecord, ...withCarrierDefaults(carrierRecord) } : null}
+              carrierDocs={allDocuments.filter((d) => d.ownerType === 'carrier' && d.ownerId === load.carrierId)}
+              broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null}
+              problems={problems}
+              loadDocs={documents}
+              yourName={yourName}
+              onSaved={invoiceSaved}
+            />
+          )}
           <SectionCard title="Documents for this load" subtitle="What this load needs, and what is on file.">
             <ul className="flex flex-col divide-y divide-slate-100 text-sm dark:divide-slate-800">
               {docs.map((d) => {

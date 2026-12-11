@@ -27,6 +27,8 @@ export interface LoadContext {
   sheet?: 'not_sent' | 'outdated' | 'sent' | 'acknowledged';
   /** A "weight / count differs" problem for this load was looked into and closed. */
   freightProblemResolved?: boolean;
+  /** This load's invoice (Step 13). */
+  invoice?: { state: 'draft' | 'sent' | 'partly_paid' | 'short_paid' | 'paid'; dueDate: string | null } | null;
   /** This load's uploaded documents (type + status). */
   docs?: { type: string; status: 'missing' | 'received' | 'checked' | 'needs_replacement' }[];
   /** Titles of open problems that stop the load moving on (critical, or e.g. receiver refused). */
@@ -127,12 +129,19 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
       fixHint: 'Upload the POD in “Documents for this load” below (POD pending until then). If it is unreadable, set it to “Needs replacement” and ask for a clear copy.',
     },
     { id: 'delivered.exceptions', label: 'Any shortage or damage written on the POD and reported (or none)', kind: 'tick' },
+    { id: 'delivered.invoice', label: 'Invoice sent with RC + BOL + POD (+ lumper receipt)', kind: 'auto', isDone: (x) => Boolean(x.invoice && x.invoice.state !== 'draft'), fixHint: 'Make and send it in “Invoice” below.' },
   ],
   invoiced: [
-    { id: 'invoiced.sent', label: 'Invoice sent with RC + BOL + POD (+ lumper receipt)', kind: 'tick' },
-    { id: 'invoiced.followup', label: 'Payment follow-up date set', kind: 'tick' },
+    { id: 'invoiced.due', label: 'Payment due date known (follow up on it)', kind: 'auto', isDone: (x) => Boolean(x.invoice?.dueDate), fixHint: 'Enter the due date in “Invoice” below (or the broker’s payment terms on the Brokers page).' },
+    {
+      id: 'invoiced.paid',
+      label: 'Paid in full (with remittance proof)',
+      kind: 'auto',
+      isDone: (x) => x.invoice?.state === 'paid',
+      fixHint: 'Record each payment with its remittance / check number in “Invoice” below. If it is short, mark it short paid.',
+    },
   ],
-  paid: [{ id: 'paid.matched', label: 'Payment received and matches the invoice', kind: 'tick' }],
+  paid: [],
 };
 
 export function isExceptionStage(stage: LoadStage): boolean {

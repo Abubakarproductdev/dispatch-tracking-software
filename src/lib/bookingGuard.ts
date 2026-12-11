@@ -13,6 +13,8 @@ import type { Carrier } from '@/types/carrier';
 import type { LoadRecord } from '@/types/loadRecord';
 import type { Problem } from '@/types/problem';
 import { blockingProblems } from '@/lib/problems';
+import { invoiceState } from '@/lib/invoices';
+import type { Invoice } from '@/types/invoice';
 
 const BOOKED = stageIndex('booked');
 
@@ -43,6 +45,14 @@ export async function checkLoadUpdate(
   if (movingForward) {
     const open = blockingProblems(((await listRecords('problems')) as Problem[]).filter((p) => p.loadId === id));
     if (open.length) return { title: 'Sort out the open problem first', reasons: open.map((t) => `Open problem: ${t}`) };
+  }
+
+  // Invoiced / Paid must match the real invoice: no skipping billing.
+  if (movingForward && (next.stage === 'invoiced' || next.stage === 'paid')) {
+    const invoice = ((await listRecords('invoices')) as Invoice[]).find((i) => i.loadId === id);
+    const state = invoice ? invoiceState(invoice) : null;
+    if (next.stage === 'invoiced' && (!state || state === 'draft')) return { title: 'Cannot mark as invoiced', reasons: ['Send the invoice first'] };
+    if (next.stage === 'paid' && state !== 'paid') return { title: 'Cannot mark as paid', reasons: ['Record payment in full (with remittance proof) on the invoice first'] };
   }
 
   const otherLoads = ((await listRecords('loads')) as LoadRecord[]).map((l) => withLoadDefaults(l));

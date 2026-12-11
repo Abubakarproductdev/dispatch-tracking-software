@@ -1,5 +1,6 @@
 import { createRecord, listRecords } from '@/lib/db';
-import { handleStorageError, parseCollection, readFieldsBody } from '@/lib/http';
+import { errorResponse, handleStorageError, parseCollection, readFieldsBody } from '@/lib/http';
+import { checkInvoiceSave } from '@/lib/invoiceGuard';
 
 /** GET /api/records/carriers → all carriers */
 export async function GET(_request: Request, ctx: RouteContext<'/api/records/[collection]'>) {
@@ -19,6 +20,10 @@ export async function POST(request: Request, ctx: RouteContext<'/api/records/[co
   const body = await readFieldsBody(request);
   if ('error' in body) return body.error;
   try {
+    if (parsed.collection === 'invoices') {
+      const duplicate = await checkInvoiceSave(body.fields, null);
+      if (duplicate) return errorResponse(409, duplicate);
+    }
     const record = await createRecord(parsed.collection, body.fields, body.reason);
     return Response.json({ record }, { status: 201 });
   } catch (error) {
