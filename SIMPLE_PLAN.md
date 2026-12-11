@@ -166,11 +166,11 @@ Each problem opens with a **ready-made step list** and a **sample message to the
 - **Test:** acceptance tests 33–37 in `requirments/07_…md`
 
 ### Step 14: Dashboard (today's work)
-- [ ] Loads waiting for carrier OK · RCs to check · pickups in the next 2/4/12 hours
-- [ ] Loads with no update in 4+ hours · open problems
-- [ ] Delivered but no POD · invoices not sent · invoices overdue
-- [ ] COIs and documents expiring soon
-- [ ] Simple numbers: loads this week, gross revenue, average rate per mile
+- [x] Loads waiting for carrier OK · RCs to check · pickups in the next 2/4/12 hours
+- [x] Loads with no update in 4+ hours · open problems
+- [x] Delivered but no POD · invoices not sent · invoices overdue
+- [x] COIs and documents expiring soon
+- [x] Simple numbers: loads this week, gross revenue, average rate per mile
 
 ### Step 15: Later (only after everything above works)
 - [ ] Login + user roles (owner, dispatcher, billing)

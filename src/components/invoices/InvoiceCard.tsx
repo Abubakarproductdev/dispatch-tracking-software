@@ -158,7 +158,7 @@ export function InvoiceCard({
             broker={broker}
             blockers={blockers}
             busy={busy}
-            onSend={(fields) => void update(fields, `Invoice sent to ${fields.sentTo === 'factoring' ? 'factoring company' : 'broker'} by ${CHANNELS[fields.sentChannel as SentChannel]}${fields.sentToAddress ? ` (${fields.sentToAddress})` : ''}`)}
+            onSend={(fields) => void update({ ...fields, sentBy: yourName.trim() }, `Invoice sent to ${fields.sentTo === 'factoring' ? 'factoring company' : 'broker'} by ${CHANNELS[fields.sentChannel as SentChannel]}${fields.sentToAddress ? ` (${fields.sentToAddress})` : ''}`)}
           />
         )}
 

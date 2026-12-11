@@ -1,6 +1,7 @@
 import { deleteRecord, getRecord, updateRecord } from '@/lib/db';
 import { checkLoadUpdate } from '@/lib/bookingGuard';
 import { checkInvoiceSave } from '@/lib/invoiceGuard';
+import { DOC_STATUS_LABELS } from '@/lib/documents';
 import { handleStorageError, parseCollection, readFieldsBody } from '@/lib/http';
 
 type Ctx = RouteContext<'/api/records/[collection]/[id]'>;
@@ -30,6 +31,9 @@ export async function PATCH(request: Request, ctx: Ctx) {
       if (refused) {
         return Response.json({ error: `${refused.title}: ${refused.reasons.join('; ')}.`, blockers: refused.reasons }, { status: 409 });
       }
+    }
+    if (parsed.collection === 'documents' && 'status' in body.fields && !Object.hasOwn(DOC_STATUS_LABELS, String(body.fields.status))) {
+      return Response.json({ error: `Unknown document status "${String(body.fields.status)}".` }, { status: 400 });
     }
     if (parsed.collection === 'invoices') {
       const duplicate = await checkInvoiceSave(body.fields, id);

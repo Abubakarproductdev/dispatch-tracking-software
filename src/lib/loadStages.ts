@@ -92,7 +92,7 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
   ],
   booked: [
     { id: 'booked.driver', label: 'Driver assigned', kind: 'auto', isDone: (x) => Boolean(x.load.driverId), fixHint: 'Pick the driver in “Carrier, truck & driver” below.' },
-    { id: 'booked.sheet', label: 'Driver dispatch sheet sent to the driver', kind: 'auto', isDone: (x) => x.sheet === 'sent' || x.sheet === 'acknowledged', fixHint: 'Use “Send sheet” in “Driver dispatch sheet” below.' },
+    { id: 'booked.sheet', label: 'Driver dispatch sheet sent to the driver', kind: 'auto', isDone: (x) => x.sheet === 'sent' || x.sheet === 'acknowledged', fixHint: 'Send it to the driver, then press “I sent version … to the driver” in “Driver dispatch sheet” below.' },
   ],
   driver_sheet_sent: [
     { id: 'sheet.ack', label: 'Driver confirmed they got and understood the latest sheet', kind: 'auto', isDone: (x) => x.sheet === 'acknowledged', fixHint: 'Press “Driver received it” in “Driver dispatch sheet” below.' },
@@ -253,7 +253,7 @@ export function getNextAction(ctx: LoadContext): NextAction {
       kind: 'auto',
       done: false,
       isProblem: true,
-      fixHint: 'Use “Send sheet” in “Driver dispatch sheet” below, then get the driver to confirm it.',
+      fixHint: 'Send the new version, press “I sent version … to the driver” in “Driver dispatch sheet” below, then get the driver to confirm it.',
     });
   }
 

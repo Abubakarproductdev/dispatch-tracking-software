@@ -467,10 +467,21 @@ export function LoadDetail({ id }: { id: string }) {
             <ul className="flex flex-col divide-y divide-slate-100 text-sm dark:divide-slate-800">
               {docs.map((d) => {
                 const st = docState(documents, d.type);
+                // The driver sheet and the invoice are made in the app, so they count without an upload.
+                const madeHere =
+                  d.type === 'driver_sheet' && load.driverSheet?.versions.length
+                    ? `Sent v${load.driverSheet.versions.at(-1)!.version}${load.driverSheet.acknowledgedVersion ? ' · confirmed' : ''}`
+                    : d.type === 'invoice' && invoiceForLoad?.sentAt
+                      ? `Sent ${invoiceForLoad.invoiceNumber}`
+                      : d.type === 'invoice' && invoiceForLoad
+                        ? 'Draft (not sent)'
+                        : null;
                 return (
                   <li key={d.type} className="flex items-center justify-between gap-3 py-2">
                     <span>{d.label}</span>
-                    {st !== 'missing' ? (
+                    {st === 'missing' && madeHere ? (
+                      <StatusPill tone={madeHere.startsWith('Draft') ? 'amber' : 'green'}>{madeHere}</StatusPill>
+                    ) : st !== 'missing' ? (
                       <StatusPill tone={DOC_STATUS_TONE[st]}>{DOC_STATUS_LABELS[st]}</StatusPill>
                     ) : d.neededNow ? (
                       <StatusPill tone="red">{d.type === 'pod' ? 'POD pending' : 'Missing'}</StatusPill>
