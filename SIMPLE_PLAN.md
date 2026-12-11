@@ -131,11 +131,11 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** the sheet always shows the latest booked details
 
 ### Step 10: Tracking
-- [ ] Quick status buttons: Going to pickup → At pickup → Loaded → In transit → At delivery → Delivered
-- [ ] Each update records the time, the source (driver call, ELD/app, broker) and the location
-- [ ] **BOL check** at "Loaded": pieces/pallets/weight on the BOL vs. what is loaded, plus the seal number
-- [ ] Check-call reminder (for example every 4 hours) + "broker updated" tick
-- [ ] Arrival/departure times at each stop (needed later for detention)
+- [x] Quick status buttons: Going to pickup → At pickup → Loaded → In transit → At delivery → Delivered
+- [x] Each update records the time, the source (driver call, ELD/app, broker) and the location
+- [x] **BOL check** at "Loaded": pieces/pallets/weight on the BOL vs. what is loaded, plus the seal number
+- [x] Check-call reminder (for example every 4 hours) + "broker updated" tick
+- [x] Arrival/departure times at each stop (needed later for detention)
 - **Test:** a load moves from pickup to delivered with a timeline of every update
 
 ### Step 11: Problems (exceptions)

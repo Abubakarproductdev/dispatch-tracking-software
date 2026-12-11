@@ -19,10 +19,12 @@ import { loadDispatcherName, saveDispatcherName } from '@/lib/storage';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
 import type { Driver, Truck } from '@/types/fleet';
-import type { LoadFields, LoadRecord, LoadStage, TimelineNote } from '@/types/loadRecord';
+import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
 import { CarrierOkCard, RcCheckCard } from './BookingCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
+import { TrackingCard } from './TrackingCard';
+import { TRACKING_STATUSES } from '@/lib/tracking';
 import { sheetState } from '@/lib/driverSheet';
 import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard, NextActionBox, StageBar, StageChecklist } from './LoadSidePanel';
@@ -230,6 +232,23 @@ export function LoadDetail({ id }: { id: string }) {
     );
   };
 
+  /** Saves tracking. A status update also moves the stage on, but only as far as the checklists allow. */
+  const saveTracking = (tracking: TrackingLog, reason: string, status?: TrackingStatus) => {
+    const target = TRACKING_STATUSES.find((s) => s.id === status)?.stage ?? null;
+    let moved: LoadRecord = { ...load, tracking };
+    if (target && !isExceptionStage(load.stage)) {
+      for (let i = 0; i < 4; i++) {
+        const n = getNextAction({ ...ctx, load: moved });
+        if (!n.canMoveTo || bookingStageIndex(n.canMoveTo) > bookingStageIndex(target)) break;
+        moved = { ...moved, stage: n.canMoveTo };
+      }
+    }
+    const fields: Partial<LoadFields> = moved.stage !== load.stage ? { tracking, stage: moved.stage } : { tracking };
+    void save(fields, fields.stage ? `${reason}. Stage moved to “${stageLabel(moved.stage)}”` : reason);
+  };
+
+  const workStage = isExceptionStage(load.stage) ? load.stageBeforeException ?? 'found' : load.stage;
+
   const addNote = (kind: TimelineNote['kind']) => {
     const text = noteText.trim();
     if (!text) return;
@@ -298,6 +317,9 @@ export function LoadDetail({ id }: { id: string }) {
           )}
           {bookingStageIndex(load.stage) >= bookingStageIndex('booked') && !['invoiced', 'paid'].includes(load.stage) && (
             <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />
+          )}
+          {bookingStageIndex(workStage) >= bookingStageIndex('driver_sheet_sent') && bookingStageIndex(workStage) <= bookingStageIndex('delivered') && (
+            <TrackingCard load={load} yourName={yourName} busy={busy} onSave={saveTracking} />
           )}
           <AssignmentCard
             load={load}

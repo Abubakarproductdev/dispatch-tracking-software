@@ -112,6 +112,54 @@ export interface DriverSheetLog {
   acknowledgedBy: string;
 }
 
+export type TrackingStatus = 'going_to_pickup' | 'at_pickup' | 'loaded' | 'in_transit' | 'at_delivery' | 'delivered' | 'check_call';
+export type UpdateSource = 'driver_call' | 'driver_text' | 'eld_app' | 'broker' | 'dispatcher';
+
+/** One tracking update. `at` is when it happened (UTC); `recordedAt` is when it was typed in. */
+export interface TrackingUpdate {
+  id: string;
+  at: string;
+  recordedAt: string;
+  by: string;
+  status: TrackingStatus;
+  /** Which stop (index into call.stops) for at/departed-stop updates. */
+  stopIndex: number | null;
+  source: UpdateSource;
+  location: string;
+  eta: string;
+  note: string;
+  brokerUpdated: boolean;
+}
+
+/** What the BOL says vs. what was actually loaded, plus the seal. */
+export interface BolCheck {
+  bolNumber: string;
+  bolPieces: number | null;
+  bolPallets: number | null;
+  bolWeightLbs: number | null;
+  loadedPieces: number | null;
+  loadedPallets: number | null;
+  sealNumber: string;
+  noSeal: boolean;
+  photoReceived: boolean;
+  checkedBy: string;
+  checkedAt: string;
+}
+
+export interface StopTimes {
+  arrivedAt: string | null;
+  departedAt: string | null;
+}
+
+export interface TrackingLog {
+  updates: TrackingUpdate[];
+  /** Arrival / departure per stop, keyed by the stop's index. */
+  stopTimes: Record<string, StopTimes>;
+  bol: BolCheck | null;
+  /** Hours between check calls. */
+  checkCallHours: number;
+}
+
 export interface LoadFields {
   stage: LoadStage;
   /** The broker's own load / reference number. */
@@ -136,6 +184,7 @@ export interface LoadFields {
   carrierApproval: CarrierApproval | null;
   rcCheck: RcCheck | null;
   driverSheet: DriverSheetLog | null;
+  tracking: TrackingLog | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

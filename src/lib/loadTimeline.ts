@@ -43,6 +43,7 @@ function describeChange(field: string, from: unknown, to: unknown): string[] {
   if (field === 'carrierApproval') return ['Carrier OK recorded'];
   if (field === 'rcCheck') return ['Rate confirmation check updated'];
   if (field === 'driverSheet') return ['Driver dispatch sheet updated'];
+  if (field === 'tracking') return ['Tracking updated'];
   return [`${FIELD_LABELS[field] ?? field} changed`];
 }
 

@@ -7,13 +7,14 @@ import type { BrokerFields } from '@/types/broker';
 import { getCarrierSetup } from '@/lib/brokers';
 import { EXCEPTION_STAGES, LOAD_STAGES, stageLabel } from '@/lib/loads';
 import { approvalState, getBookingBlockers, rcState, type BookingContext } from '@/lib/booking';
+import { bolComplete, bolProblems, hasStatus } from '@/lib/tracking';
 
 /** Everything the checklist needs to know about the load and its links. */
 export interface LoadContext {
   load: Pick<
     LoadFields,
     'stage' | 'brokerId' | 'carrierId' | 'truckId' | 'driverId' | 'checks' | 'call' | 'stageBeforeException' | 'carrierApproval' | 'rcCheck' | 'brokerLoadNumber'
-  > & { id: string };
+  > & { id: string; tracking?: LoadFields['tracking'] };
   /** The linked broker, if it was found. */
   broker: Pick<BrokerFields, 'carrierSetups'> | null;
   /** The carrier's readiness (Carriers page). Needed for the booking check. */
@@ -22,6 +23,8 @@ export interface LoadContext {
   otherLoads?: BookingContext['otherLoads'];
   /** Driver dispatch sheet: not sent, sent but out of date, sent (latest), or the driver confirmed the latest. */
   sheet?: 'not_sent' | 'outdated' | 'sent' | 'acknowledged';
+  /** A "weight / count differs" problem was opened for this load (Step 11). */
+  freightProblemOpened?: boolean;
 }
 
 export interface ChecklistItem {
@@ -45,6 +48,7 @@ type ItemRule = { id: string; label: string } & (
 );
 
 const filled = (v: string | null | undefined) => Boolean(v && v.trim());
+const tr = (x: LoadContext) => ({ tracking: x.load.tracking ?? null });
 const pickups = (c: CallDetails) => c.stops.filter((s) => s.type === 'pickup');
 const deliveries = (c: CallDetails) => c.stops.filter((s) => s.type === 'delivery');
 
@@ -89,20 +93,26 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
     { id: 'sheet.tracking', label: 'Tracking / check-call method agreed', kind: 'tick' },
   ],
   going_to_pickup: [
-    { id: 'pickup.arrived', label: 'Driver arrived at pickup (time noted)', kind: 'tick' },
-    { id: 'pickup.loaded', label: 'Loading finished', kind: 'tick' },
+    { id: 'pickup.arrived', label: 'Driver arrived at pickup (time noted)', kind: 'auto', isDone: (x) => hasStatus(tr(x), 'at_pickup'), fixHint: 'Press “At pickup” in “Tracking” below.' },
+    { id: 'pickup.loaded', label: 'Loading finished', kind: 'auto', isDone: (x) => hasStatus(tr(x), 'loaded'), fixHint: 'Press “Loaded” in “Tracking” below.' },
   ],
   loaded: [
-    { id: 'loaded.bol', label: 'BOL received (photo)', kind: 'tick' },
-    { id: 'loaded.bol_match', label: 'BOL pieces / pallets / weight match what was loaded', kind: 'tick' },
-    { id: 'loaded.seal', label: 'Seal number written down (or no seal used)', kind: 'tick' },
+    { id: 'loaded.bol', label: 'BOL received (photo) and its counts and weight entered', kind: 'auto', isDone: (x) => bolComplete(x.load.tracking?.bol ?? null), fixHint: 'Fill in “BOL check” in “Tracking” below.' },
+    {
+      id: 'loaded.bol_match',
+      label: 'BOL pieces / pallets / weight match what was loaded',
+      kind: 'auto',
+      isDone: (x) => bolComplete(x.load.tracking?.bol ?? null) && (bolProblems(x.load.tracking?.bol ?? null, x.load.call).length === 0 || Boolean(x.freightProblemOpened)),
+      fixHint: 'If they differ, do not continue on a guess: open a “Weight / count differs” problem.',
+    },
+    { id: 'loaded.seal', label: 'Seal number written down (or no seal used)', kind: 'auto', isDone: (x) => Boolean(x.load.tracking?.bol && (x.load.tracking.bol.noSeal || x.load.tracking.bol.sealNumber.trim())), fixHint: 'Enter it in “BOL check” in “Tracking” below.' },
   ],
   in_transit: [
     { id: 'transit.updates', label: 'Broker kept updated (check calls)', kind: 'tick' },
-    { id: 'transit.arrived', label: 'Driver arrived at delivery', kind: 'tick' },
+    { id: 'transit.arrived', label: 'Driver arrived at delivery', kind: 'auto', isDone: (x) => hasStatus(tr(x), 'at_delivery'), fixHint: 'Press “At delivery” in “Tracking” below.' },
   ],
   delivered: [
-    { id: 'delivered.unloaded', label: 'Unloading finished', kind: 'tick' },
+    { id: 'delivered.unloaded', label: 'Unloading finished', kind: 'auto', isDone: (x) => hasStatus(tr(x), 'delivered'), fixHint: 'Press “Delivered” in “Tracking” below.' },
     { id: 'delivered.pod', label: 'Signed POD received and readable', kind: 'tick' },
     { id: 'delivered.exceptions', label: 'Any shortage or damage written on the POD and reported (or none)', kind: 'tick' },
   ],
