@@ -45,3 +45,15 @@ test('server refuses moving a booked load onto a truck that is busy at the same 
   assert.equal(refused?.title, 'Cannot assign this truck');
   assert.match(refused?.reasons[0] ?? '', /already booked on load BUSY/);
 });
+
+test('server refuses moving a load on while a blocking problem is open (acceptance 26)', async () => {
+  const { updateRecord } = await import('../db');
+  const { newProblem } = await import('../problems');
+  const load = await createRecord('loads', { ...loadFields('P-1', 'booked', 't9'), stage: 'in_transit' }, 'test');
+  const p = await createRecord('problems', newProblem('receiver_refuses', { loadId: load.id, loadNumber: 'P-1', carrierId: null, carrierName: '', truckId: null, reportedBy: 'Abu', reportedAt: '2026-12-14T10:00:00Z', location: '', description: 'refused', owner: 'Abu', dueAt: null }) as never, 'test');
+  const refused = await checkLoadUpdate(load.id, { stage: 'delivered' });
+  assert.equal(refused?.title, 'Sort out the open problem first');
+  assert.deepEqual(refused?.reasons, ['Open problem: Receiver refuses delivery']);
+  await updateRecord('problems', p.id, { status: 'closed', closeReason: 'Redelivered' }, 'test');
+  assert.equal(await checkLoadUpdate(load.id, { stage: 'delivered' }), null);
+});

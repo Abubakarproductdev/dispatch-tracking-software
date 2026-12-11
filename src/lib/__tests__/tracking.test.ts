@@ -62,7 +62,7 @@ test('acceptance 20: weight or count on the BOL differs, so the load cannot move
   const n = getNextAction({ load, broker: null });
   assert.equal(n.canMoveTo, null);
   assert.ok(n.missing.some((m) => m.id === 'loaded.bol_match'));
-  assert.equal(getNextAction({ load, broker: null, freightProblemOpened: true }).canMoveTo, 'in_transit');
+  assert.equal(getNextAction({ load, broker: null, freightProblemResolved: true }).canMoveTo, 'in_transit');
 });
 
 test('check-call reminder and possible detention', () => {

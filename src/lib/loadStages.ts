@@ -23,8 +23,10 @@ export interface LoadContext {
   otherLoads?: BookingContext['otherLoads'];
   /** Driver dispatch sheet: not sent, sent but out of date, sent (latest), or the driver confirmed the latest. */
   sheet?: 'not_sent' | 'outdated' | 'sent' | 'acknowledged';
-  /** A "weight / count differs" problem was opened for this load (Step 11). */
-  freightProblemOpened?: boolean;
+  /** A "weight / count differs" problem for this load was looked into and closed. */
+  freightProblemResolved?: boolean;
+  /** Titles of open problems that stop the load moving on (critical, or e.g. receiver refused). */
+  blockingProblems?: string[];
 }
 
 export interface ChecklistItem {
@@ -102,8 +104,8 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
       id: 'loaded.bol_match',
       label: 'BOL pieces / pallets / weight match what was loaded',
       kind: 'auto',
-      isDone: (x) => bolComplete(x.load.tracking?.bol ?? null) && (bolProblems(x.load.tracking?.bol ?? null, x.load.call).length === 0 || Boolean(x.freightProblemOpened)),
-      fixHint: 'If they differ, do not continue on a guess: open a “Weight / count differs” problem.',
+      isDone: (x) => bolComplete(x.load.tracking?.bol ?? null) && (bolProblems(x.load.tracking?.bol ?? null, x.load.call).length === 0 || Boolean(x.freightProblemResolved)),
+      fixHint: 'They differ: do not continue on a guess. Open a “Weight / count differs” problem and close it once sorted.',
     },
     { id: 'loaded.seal', label: 'Seal number written down (or no seal used)', kind: 'auto', isDone: (x) => Boolean(x.load.tracking?.bol && (x.load.tracking.bol.noSeal || x.load.tracking.bol.sealNumber.trim())), fixHint: 'Enter it in “BOL check” in “Tracking” below.' },
   ],
@@ -212,6 +214,17 @@ export function getNextAction(ctx: LoadContext): NextAction {
         fixHint: 'Use “New RC received” in “Rate confirmation check” below.',
       });
     }
+  }
+
+  for (const title of [...(ctx.blockingProblems ?? [])].reverse()) {
+    missing.unshift({
+      id: `block.problem.${title}`,
+      label: `Open problem: ${title}. Sort it out and close it before moving on`,
+      kind: 'auto',
+      done: false,
+      isProblem: true,
+      fixHint: 'See “Problems” below.',
+    });
   }
 
   if (ctx.sheet === 'outdated' && stageIndex(stage) >= stageIndex('driver_sheet_sent') && stageIndex(stage) <= stageIndex('in_transit')) {

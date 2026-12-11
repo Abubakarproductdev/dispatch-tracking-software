@@ -11,6 +11,8 @@ import { withLoadDefaults } from '@/lib/loads';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
 import type { LoadRecord } from '@/types/loadRecord';
+import type { Problem } from '@/types/problem';
+import { blockingProblems } from '@/lib/problems';
 
 const BOOKED = stageIndex('booked');
 
@@ -35,6 +37,13 @@ export async function checkLoadUpdate(
     stageIndex(l.stage) >= 0 ? stageIndex(l.stage) : l.stageBeforeException ? stageIndex(l.stageBeforeException) : -1;
   const enteringBooked = realIndex(current) < BOOKED && stageIndex(next.stage) >= BOOKED;
   const truckChanged = 'truckId' in fields && fields.truckId !== current.truckId;
+
+  // An open critical / blocking problem stops normal progress (e.g. receiver refused: no normal closeout).
+  const movingForward = realIndex(current) >= 0 && stageIndex(next.stage) > realIndex(current);
+  if (movingForward) {
+    const open = blockingProblems(((await listRecords('problems')) as Problem[]).filter((p) => p.loadId === id));
+    if (open.length) return { title: 'Sort out the open problem first', reasons: open.map((t) => `Open problem: ${t}`) };
+  }
 
   const otherLoads = ((await listRecords('loads')) as LoadRecord[]).map((l) => withLoadDefaults(l));
 

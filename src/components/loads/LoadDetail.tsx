@@ -25,6 +25,9 @@ import { CarrierOkCard, RcCheckCard } from './BookingCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
 import { TrackingCard } from './TrackingCard';
 import { TRACKING_STATUSES } from '@/lib/tracking';
+import { LoadProblemsCard } from './LoadProblemsCard';
+import { blockingProblems } from '@/lib/problems';
+import type { Problem } from '@/types/problem';
 import { sheetState } from '@/lib/driverSheet';
 import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard, NextActionBox, StageBar, StageChecklist } from './LoadSidePanel';
@@ -70,6 +73,7 @@ export function LoadDetail({ id }: { id: string }) {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [documents, setDocuments] = useState<DbRecord[]>([]);
   const [allLoads, setAllLoads] = useState<LoadRecord[]>([]);
+  const [problems, setProblems] = useState<Problem[]>([]);
   // Your name is kept in this browser (same as the Call Desk) and saved with each tick.
   const storedName = useSyncExternalStore(noSubscribe, loadDispatcherName, () => '');
   const [typedName, setTypedName] = useState<string | null>(null);
@@ -88,8 +92,10 @@ export function LoadDetail({ id }: { id: string }) {
       fetchRecords<Driver>('drivers'),
       fetchRecords('documents'),
       fetchRecords<LoadRecord>('loads'),
+      fetchRecords<Problem>('problems'),
     ])
-      .then(([b, c, t, d, docs, loads]) => {
+      .then(([b, c, t, d, docs, loads, probs]) => {
+        setProblems(probs.filter((p) => p.loadId === id));
         setAllLoads(loads.map((l) => withLoadDefaults(l)));
         setBrokers(b);
         setCarriers(c);
@@ -141,8 +147,10 @@ export function LoadDetail({ id }: { id: string }) {
       carrier: carrierReady,
       otherLoads: allLoads.filter((l) => l.id !== load.id),
       sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state,
+      blockingProblems: blockingProblems(problems),
+      freightProblemResolved: problems.some((p) => p.type === 'weight_differs' && p.status === 'closed'),
     };
-  }, [load, sheet, broker, carrierReady, allLoads]);
+  }, [load, sheet, broker, carrierReady, allLoads, problems]);
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const carrierNames = useMemo(() => Object.fromEntries(carriers.map((c) => [c.id, c.companyName])), [carriers]);
   const timeline = useMemo(
@@ -293,6 +301,7 @@ export function LoadDetail({ id }: { id: string }) {
         {/* Right panel first on small screens: what to do now. */}
         <aside className="flex flex-col gap-4 lg:order-2">
           <NextActionBox next={next} stage={load.stage} />
+          <LoadProblemsCard loadId={load.id} problems={problems} />
           <StageChecklist ctx={ctx} next={next} yourName={yourName} busy={busy} onToggle={toggleCheck} onMove={moveTo} />
           {!['invoiced', 'paid', 'cancelled', 'tonu'].includes(load.stage) && (
             <CarrierOkCard

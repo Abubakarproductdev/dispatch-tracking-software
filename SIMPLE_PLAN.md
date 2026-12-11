@@ -140,12 +140,12 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 
 ### Step 11: Problems (exceptions)
 Each problem opens with a **ready-made step list** and a **sample message to the broker**, taken from your notes:
-- [ ] **At shipper/receiver:** Lumper fee · Detention · Layover · Driver assist · TONU · Facility closed · Long loading
-- [ ] **On the road:** Breakdown (tire, engine, transmission, reefer) · Accident · Theft/robbery (driver safety first, 911, police report, insurance) · Running late · Missed appointment · Reefer temperature issue · Overweight
-- [ ] **Booking:** Driver cancels before pickup (ask for cancellation without TONU, offer a substitute truck) · Broker cancels · Broker stops responding · Wrong address
-- [ ] **Delivery:** Shortage (BOL count vs. received count; **don't sign a clean POD**) · Damage · Receiver refuses
-- [ ] Each problem has an owner, a severity (Critical / Action needed / Waiting), a due time, notes and a close reason
-- [ ] Money from problems (detention, layover, lumper, TONU, driver assist) only counts once the **broker confirms it in writing**
+- [x] **At shipper/receiver:** Lumper fee · Detention · Layover · Driver assist · TONU · Facility closed · Long loading
+- [x] **On the road:** Breakdown (tire, engine, transmission, reefer) · Accident · Theft/robbery (driver safety first, 911, police report, insurance) · Running late · Missed appointment · Reefer temperature issue · Overweight
+- [x] **Booking:** Driver cancels before pickup (ask for cancellation without TONU, offer a substitute truck) · Broker cancels · Broker stops responding · Wrong address
+- [x] **Delivery:** Shortage (BOL count vs. received count; **don't sign a clean POD**) · Damage · Receiver refuses
+- [x] Each problem has an owner, a severity (Critical / Action needed / Waiting), a due time, notes and a close reason
+- [x] Money from problems (detention, layover, lumper, TONU, driver assist) only counts once the **broker confirms it in writing**
 - **Test:** acceptance tests 17–32 in `requirments/07_…md`
 
 ### Step 12: Documents
