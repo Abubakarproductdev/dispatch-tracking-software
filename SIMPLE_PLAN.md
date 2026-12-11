@@ -149,10 +149,10 @@ Each problem opens with a **ready-made step list** and a **sample message to the
 - **Test:** acceptance tests 17–32 in `requirments/07_…md`
 
 ### Step 12: Documents
-- [ ] Upload files to a carrier, driver, truck, broker or load
-- [ ] Types: MC cert, COI, W-9, voided check, NOA, permits, carrier packet, rate confirmation, driver sheet, BOL, POD, lumper receipt, invoice
-- [ ] Status: Missing / Received / Checked / Needs replacement (for example an unreadable POD)
-- [ ] Files are stored in the private `.data/files/` folder, never in the browser
+- [x] Upload files to a carrier, driver, truck, broker or load
+- [x] Types: MC cert, COI, W-9, voided check, NOA, permits, carrier packet, rate confirmation, driver sheet, BOL, POD, lumper receipt, invoice
+- [x] Status: Missing / Received / Checked / Needs replacement (for example an unreadable POD)
+- [x] Files are stored in the private `.data/files/` folder, never in the browser
 - **Test:** upload a POD to a load, and it shows on the Load page and in the invoice checklist
 
 ### Step 13: Invoices & payment

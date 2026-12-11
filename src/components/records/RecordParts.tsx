@@ -2,6 +2,8 @@
 
 /** Shared pieces for "list + form" pages: the list panel, save bar, change history and form fields. */
 import type { ReactNode } from 'react';
+import { OwnerFiles } from '@/components/documents/OwnerFiles';
+import type { DocOwnerType } from '@/types/document';
 import { CircleCheck, Plus, Search, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { FieldLabel, inputClassName, parseNumericInput, preventEnterSubmit } from '@/components/ui/Controls';
 import type { ActivityEntry, DbRecord } from '@/lib/db';
@@ -174,12 +176,15 @@ export function EditorFrame<F extends object, R extends DbRecord>({
   title,
   emptyHint,
   children,
+  files,
 }: {
   editor: RecordEditor<F, R>;
   noun: string;
   title: string;
   emptyHint: ReactNode;
   children: ReactNode;
+  /** Show the uploaded-files box for this kind of record (only for saved records). */
+  files?: DocOwnerType;
 }) {
   if (editor.selection.mode === 'none') {
     return (
@@ -193,6 +198,7 @@ export function EditorFrame<F extends object, R extends DbRecord>({
     <section aria-label={isNew ? `New ${noun}` : `Edit ${noun}`}>
       <h2 className="mb-3 text-lg font-semibold">{isNew ? `New ${noun}` : title}</h2>
       {children}
+      {!isNew && files && editor.selection.mode === 'edit' && <OwnerFiles ownerType={files} ownerId={editor.selection.id} />}
       {!isNew && <RecentChanges entries={editor.activity} />}
       <SaveBar editor={editor} noun={noun} />
     </section>

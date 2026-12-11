@@ -207,7 +207,7 @@ export function DriversTrucksPage() {
               addLabel="Add truck"
               onAdd={() => trucks.startNew()}
             />
-            <EditorFrame editor={trucks} noun="truck" title={truckLabel(trucks.savedForm)} emptyHint={<>Pick a truck from the list, or press <strong>Add truck</strong>.</>}>
+            <EditorFrame editor={trucks} noun="truck" files="truck" title={truckLabel(trucks.savedForm)} emptyHint={<>Pick a truck from the list, or press <strong>Add truck</strong>.</>}>
               <TruckForm value={trucks.form} onChange={trucks.setForm} carriers={carrierOptions} showValidation={trucks.showValidation} />
             </EditorFrame>
           </div>
@@ -234,7 +234,7 @@ export function DriversTrucksPage() {
             addLabel="Add driver"
             onAdd={() => drivers.startNew()}
           />
-          <EditorFrame editor={drivers} noun="driver" title={drivers.savedForm.name} emptyHint={<>Pick a driver from the list, or press <strong>Add driver</strong>.</>}>
+          <EditorFrame editor={drivers} noun="driver" files="driver" title={drivers.savedForm.name} emptyHint={<>Pick a driver from the list, or press <strong>Add driver</strong>.</>}>
             <DriverForm value={drivers.form} onChange={drivers.setForm} carriers={carrierOptions} trucks={truckList} showValidation={drivers.showValidation} />
           </EditorFrame>
         </div>

@@ -8,6 +8,8 @@ import { getCarrierSetup } from '@/lib/brokers';
 import { EXCEPTION_STAGES, LOAD_STAGES, stageLabel } from '@/lib/loads';
 import { approvalState, getBookingBlockers, rcState, type BookingContext } from '@/lib/booking';
 import { bolComplete, bolProblems, hasStatus } from '@/lib/tracking';
+import { docState, isUsable, type DocState } from '@/lib/documents';
+import type { DocType } from '@/types/document';
 
 /** Everything the checklist needs to know about the load and its links. */
 export interface LoadContext {
@@ -25,6 +27,8 @@ export interface LoadContext {
   sheet?: 'not_sent' | 'outdated' | 'sent' | 'acknowledged';
   /** A "weight / count differs" problem for this load was looked into and closed. */
   freightProblemResolved?: boolean;
+  /** This load's uploaded documents (type + status). */
+  docs?: { type: string; status: 'missing' | 'received' | 'checked' | 'needs_replacement' }[];
   /** Titles of open problems that stop the load moving on (critical, or e.g. receiver refused). */
   blockingProblems?: string[];
 }
@@ -115,7 +119,13 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
   ],
   delivered: [
     { id: 'delivered.unloaded', label: 'Unloading finished', kind: 'auto', isDone: (x) => hasStatus(tr(x), 'delivered'), fixHint: 'Press “Delivered” in “Tracking” below.' },
-    { id: 'delivered.pod', label: 'Signed POD received and readable', kind: 'tick' },
+    {
+      id: 'delivered.pod',
+      label: 'Signed POD received and readable',
+      kind: 'auto',
+      isDone: (x) => isUsable(docState((x.docs ?? []) as { type: DocType; status: DocState }[], 'pod')),
+      fixHint: 'Upload the POD in “Documents for this load” below (POD pending until then). If it is unreadable, set it to “Needs replacement” and ask for a clear copy.',
+    },
     { id: 'delivered.exceptions', label: 'Any shortage or damage written on the POD and reported (or none)', kind: 'tick' },
   ],
   invoiced: [

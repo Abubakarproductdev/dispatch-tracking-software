@@ -93,6 +93,7 @@ export function BrokersPage() {
         <EditorFrame
           editor={editor}
           noun="broker"
+          files="broker"
           title={editor.savedForm.companyName}
           emptyHint={<>Pick a broker from the list, or press <strong>Add broker</strong>.</>}
         >

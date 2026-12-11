@@ -1,0 +1,77 @@
+/**
+ * Document types, labels and status rules. No file or network access here.
+ */
+import type { DocumentStatus } from '@/types/carrier';
+import type { DocOwnerType, DocType, DocumentFields } from '@/types/document';
+
+export const DOC_TYPE_LABELS: Record<DocType, string> = {
+  mc_certificate: 'MC certificate',
+  coi: 'Certificate of insurance (COI)',
+  w9: 'W-9',
+  voided_check: 'Voided check',
+  noa: 'Notice of assignment (NOA)',
+  hazmat_permit: 'Hazmat permit',
+  liquor_permit: 'Liquor permit',
+  permit: 'Permit',
+  carrier_packet: 'Carrier packet',
+  rate_confirmation: 'Rate confirmation (RC)',
+  driver_sheet: 'Driver dispatch sheet',
+  bol: 'Bill of lading (BOL)',
+  pod: 'Proof of delivery (POD)',
+  lumper_receipt: 'Lumper receipt',
+  invoice: 'Invoice',
+  photo: 'Photo / evidence',
+  other: 'Other',
+};
+
+/** Which types make sense for each owner (shown in the upload list). */
+export const DOC_TYPES_FOR: Record<DocOwnerType, DocType[]> = {
+  carrier: ['mc_certificate', 'coi', 'w9', 'voided_check', 'noa', 'hazmat_permit', 'liquor_permit', 'permit', 'other'],
+  broker: ['carrier_packet', 'other'],
+  driver: ['permit', 'other'],
+  truck: ['permit', 'photo', 'other'],
+  load: ['rate_confirmation', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'invoice', 'photo', 'other'],
+};
+
+export const DOC_STATUS_LABELS: Record<DocumentStatus, string> = {
+  missing: 'Missing',
+  received: 'Received',
+  checked: 'Checked',
+  needs_replacement: 'Needs replacement',
+};
+
+/** Files the server accepts. HTML / SVG / scripts are never accepted. */
+export const ALLOWED_FILE_TYPES: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/heic': '.heic',
+  'image/gif': '.gif',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+};
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+export type DocState = DocumentStatus;
+
+/**
+ * The best status of a document type among the uploaded files:
+ * checked > received > needs replacement > missing (nothing uploaded).
+ */
+export function docState(docs: Pick<DocumentFields, 'type' | 'status'>[], type: DocType): DocState {
+  const of = docs.filter((d) => d.type === type).map((d) => d.status);
+  if (of.includes('checked')) return 'checked';
+  if (of.includes('received')) return 'received';
+  if (of.includes('needs_replacement')) return 'needs_replacement';
+  return 'missing';
+}
+
+/** A usable copy is on file (received or checked). */
+export const isUsable = (s: DocState) => s === 'received' || s === 'checked';
+
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}

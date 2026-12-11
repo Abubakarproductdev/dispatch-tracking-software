@@ -6,7 +6,7 @@ import { ArrowLeft, MessageSquarePlus, PhoneCall } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
 import { fetchActivity, fetchRecord, fetchRecords, saveChanges } from '@/lib/api';
-import type { ActivityEntry, DbRecord } from '@/lib/db';
+import type { ActivityEntry } from '@/lib/db';
 import { withBrokerDefaults } from '@/lib/brokers';
 import { carrierDecisionFields, stageIndex as bookingStageIndex } from '@/lib/booking';
 import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
@@ -26,6 +26,9 @@ import { DriverSheetCard, sheetForLoad } from './DriverSheet';
 import { TrackingCard } from './TrackingCard';
 import { TRACKING_STATUSES } from '@/lib/tracking';
 import { LoadProblemsCard } from './LoadProblemsCard';
+import { DOC_STATUS_TONE, DocumentsPanel } from '@/components/documents/DocumentsPanel';
+import { DOC_STATUS_LABELS, docState } from '@/lib/documents';
+import type { DocumentRecord } from '@/types/document';
 import { blockingProblems } from '@/lib/problems';
 import type { Problem } from '@/types/problem';
 import { sheetState } from '@/lib/driverSheet';
@@ -71,7 +74,7 @@ export function LoadDetail({ id }: { id: string }) {
   const [carriers, setCarriers] = useState<Carrier[]>([]);
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [documents, setDocuments] = useState<DbRecord[]>([]);
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [allLoads, setAllLoads] = useState<LoadRecord[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
   // Your name is kept in this browser (same as the Call Desk) and saved with each tick.
@@ -90,18 +93,16 @@ export function LoadDetail({ id }: { id: string }) {
       fetchRecords<Carrier>('carriers'),
       fetchRecords<Truck>('trucks'),
       fetchRecords<Driver>('drivers'),
-      fetchRecords('documents'),
       fetchRecords<LoadRecord>('loads'),
       fetchRecords<Problem>('problems'),
     ])
-      .then(([b, c, t, d, docs, loads, probs]) => {
+      .then(([b, c, t, d, loads, probs]) => {
         setProblems(probs.filter((p) => p.loadId === id));
         setAllLoads(loads.map((l) => withLoadDefaults(l)));
         setBrokers(b);
         setCarriers(c);
         setTrucks(t);
         setDrivers(d);
-        setDocuments(docs.filter((doc) => doc.loadId === id));
       })
       .catch(() => undefined);
   }, [id]);
@@ -148,9 +149,10 @@ export function LoadDetail({ id }: { id: string }) {
       otherLoads: allLoads.filter((l) => l.id !== load.id),
       sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state,
       blockingProblems: blockingProblems(problems),
+      docs: documents,
       freightProblemResolved: problems.some((p) => p.type === 'weight_differs' && p.status === 'closed'),
     };
-  }, [load, sheet, broker, carrierReady, allLoads, problems]);
+  }, [load, sheet, broker, carrierReady, allLoads, problems, documents]);
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const carrierNames = useMemo(() => Object.fromEntries(carriers.map((c) => [c.id, c.companyName])), [carriers]);
   const timeline = useMemo(
@@ -422,17 +424,17 @@ export function LoadDetail({ id }: { id: string }) {
             </div>
           </SectionCard>
 
-          <SectionCard title="Documents for this load" subtitle="Uploading files comes in Step 12. For now this shows what is needed.">
+          <SectionCard title="Documents for this load" subtitle="What this load needs, and what is on file.">
             <ul className="flex flex-col divide-y divide-slate-100 text-sm dark:divide-slate-800">
               {docs.map((d) => {
-                const onFile = documents.some((doc) => doc.type === d.type);
+                const st = docState(documents, d.type);
                 return (
                   <li key={d.type} className="flex items-center justify-between gap-3 py-2">
                     <span>{d.label}</span>
-                    {onFile ? (
-                      <StatusPill tone="green">On file</StatusPill>
+                    {st !== 'missing' ? (
+                      <StatusPill tone={DOC_STATUS_TONE[st]}>{DOC_STATUS_LABELS[st]}</StatusPill>
                     ) : d.neededNow ? (
-                      <StatusPill tone="red">Missing</StatusPill>
+                      <StatusPill tone="red">{d.type === 'pod' ? 'POD pending' : 'Missing'}</StatusPill>
                     ) : (
                       <StatusPill tone="slate">Needed later</StatusPill>
                     )}
@@ -441,6 +443,7 @@ export function LoadDetail({ id }: { id: string }) {
               })}
             </ul>
           </SectionCard>
+          <DocumentsPanel ownerType="load" ownerId={load.id} yourName={yourName} title="Load files" onChange={setDocuments} />
 
           <SectionCard title="Activity" subtitle="Every call, note and change, newest first.">
             <div className="mb-4 flex flex-col gap-2">

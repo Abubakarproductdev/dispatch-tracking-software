@@ -82,6 +82,7 @@ export function CarriersPage() {
         <EditorFrame
           editor={editor}
           noun="carrier"
+          files="carrier"
           title={editor.savedForm.companyName}
           emptyHint={<>Pick a carrier from the list, or press <strong>Add carrier</strong>.</>}
         >
