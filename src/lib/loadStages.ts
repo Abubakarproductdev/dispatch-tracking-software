@@ -20,6 +20,8 @@ export interface LoadContext {
   carrier?: BookingContext['carrier'];
   /** All other loads, to catch the same truck booked twice. */
   otherLoads?: BookingContext['otherLoads'];
+  /** Driver dispatch sheet: not sent, sent but out of date, sent (latest), or the driver confirmed the latest. */
+  sheet?: 'not_sent' | 'outdated' | 'sent' | 'acknowledged';
 }
 
 export interface ChecklistItem {
@@ -78,10 +80,10 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
   ],
   booked: [
     { id: 'booked.driver', label: 'Driver assigned', kind: 'auto', isDone: (x) => Boolean(x.load.driverId), fixHint: 'Pick the driver in “Carrier, truck & driver” below.' },
-    { id: 'booked.sheet', label: 'Driver dispatch sheet sent to the driver', kind: 'tick' },
+    { id: 'booked.sheet', label: 'Driver dispatch sheet sent to the driver', kind: 'auto', isDone: (x) => x.sheet === 'sent' || x.sheet === 'acknowledged', fixHint: 'Use “Send sheet” in “Driver dispatch sheet” below.' },
   ],
   driver_sheet_sent: [
-    { id: 'sheet.ack', label: 'Driver confirmed they got and understood the sheet', kind: 'tick' },
+    { id: 'sheet.ack', label: 'Driver confirmed they got and understood the latest sheet', kind: 'auto', isDone: (x) => x.sheet === 'acknowledged', fixHint: 'Press “Driver received it” in “Driver dispatch sheet” below.' },
     { id: 'sheet.hos', label: 'Carrier confirmed the driver has the hours (HOS) to make the appointment', kind: 'tick' },
     { id: 'sheet.pu_number', label: 'Pickup number / reference received from the broker', kind: 'tick' },
     { id: 'sheet.tracking', label: 'Tracking / check-call method agreed', kind: 'tick' },
@@ -200,6 +202,17 @@ export function getNextAction(ctx: LoadContext): NextAction {
         fixHint: 'Use “New RC received” in “Rate confirmation check” below.',
       });
     }
+  }
+
+  if (ctx.sheet === 'outdated' && stageIndex(stage) >= stageIndex('driver_sheet_sent') && stageIndex(stage) <= stageIndex('in_transit')) {
+    missing.unshift({
+      id: 'block.sheet',
+      label: 'The load changed after the driver got the sheet: send the new version',
+      kind: 'auto',
+      done: false,
+      isProblem: true,
+      fixHint: 'Use “Send sheet” in “Driver dispatch sheet” below, then get the driver to confirm it.',
+    });
   }
 
   if (missing.length > 0) {

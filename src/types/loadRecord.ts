@@ -95,6 +95,23 @@ export interface RcCheck {
   terms: MaterialTerms | null;
 }
 
+/** One version of the driver dispatch sheet that was sent to the driver. */
+export interface SheetVersion {
+  version: number;
+  /** A fingerprint of everything on the sheet, to notice when the load changes. */
+  fingerprint: string;
+  sentAt: string;
+  sentBy: string;
+  method: 'text' | 'email' | 'app' | 'printed';
+}
+
+export interface DriverSheetLog {
+  versions: SheetVersion[];
+  acknowledgedVersion: number | null;
+  acknowledgedAt: string | null;
+  acknowledgedBy: string;
+}
+
 export interface LoadFields {
   stage: LoadStage;
   /** The broker's own load / reference number. */
@@ -118,6 +135,7 @@ export interface LoadFields {
   stageBeforeException: LoadStage | null;
   carrierApproval: CarrierApproval | null;
   rcCheck: RcCheck | null;
+  driverSheet: DriverSheetLog | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

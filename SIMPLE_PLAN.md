@@ -125,9 +125,9 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** acceptance tests 7, 12, 13, 14, 16 in `requirments/07_…md`
 
 ### Step 9: Driver dispatch sheet
-- [ ] One-click printable/shareable sheet: load #, pickup and delivery addresses, times, references, contacts, commodity, weight, special rules (reefer temp, lumper, driver assist), and a **reminder to check the freight against the BOL before signing**
-- [ ] "Driver received it" tick
-- [ ] If the load changes → new sheet version
+- [x] One-click printable/shareable sheet: load #, pickup and delivery addresses, times, references, contacts, commodity, weight, special rules (reefer temp, lumper, driver assist), and a **reminder to check the freight against the BOL before signing**
+- [x] "Driver received it" tick
+- [x] If the load changes → new sheet version
 - **Test:** the sheet always shows the latest booked details
 
 ### Step 10: Tracking

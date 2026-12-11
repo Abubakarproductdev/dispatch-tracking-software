@@ -64,12 +64,15 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
   });
 
   let load: LoadRecord;
+  if (existing?.stage === 'paid') {
+    throw new LoadClosedError(existing.brokerLoadNumber);
+  }
   if (existing) {
     // Only the call details are refreshed. Work done on the Load page (stage, ticks, notes,
     // driver, carrier OK, RC check, and a truck picked there) is kept. If the call changed a
     // key term, the carrier OK and RC check stop counting until they are done again.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { stage, checks, timeline, stageBeforeException, driverId, carrierApproval, rcCheck, ...fromCall } = fields;
+    const { stage, checks, timeline, stageBeforeException, driverId, carrierApproval, rcCheck, driverSheet, ...fromCall } = fields;
     const keepAssignment = Boolean(existing.truckId);
     const update = keepAssignment
       ? { ...fromCall, truckId: existing.truckId, truckLabel: existing.truckLabel, carrierId: existing.carrierId, carrierName: existing.carrierName }
@@ -98,4 +101,11 @@ export function isLoadDraft(value: unknown): value is LoadDraft {
     typeof d.selectedTruckId === 'string' &&
     typeof d.dispatcherName === 'string'
   );
+}
+
+/** A paid (closed) load cannot be changed from the Call Desk. Reopen it on the Load page first. */
+export class LoadClosedError extends Error {
+  constructor(loadNumber: string) {
+    super(`Load ${loadNumber || ''} is paid and closed. Reopen it on the Load page (with a reason) before changing it.`.replace('  ', ' '));
+  }
 }

@@ -25,7 +25,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   if ('error' in body) return body.error;
   try {
     if (parsed.collection === 'loads') {
-      const refused = await checkLoadUpdate(id, body.fields);
+      const refused = await checkLoadUpdate(id, body.fields, body.reason);
       if (refused) {
         return Response.json({ error: `${refused.title}: ${refused.reasons.join('; ')}.`, blockers: refused.reasons }, { status: 409 });
       }

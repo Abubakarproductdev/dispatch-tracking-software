@@ -22,6 +22,9 @@ import type { Driver, Truck } from '@/types/fleet';
 import type { LoadFields, LoadRecord, LoadStage, TimelineNote } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
 import { CarrierOkCard, RcCheckCard } from './BookingCards';
+import { DriverSheetCard, sheetForLoad } from './DriverSheet';
+import { sheetState } from '@/lib/driverSheet';
+import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard, NextActionBox, StageBar, StageChecklist } from './LoadSidePanel';
 
 /** Shows a value, or "Unknown" when nothing was entered. Never fills in a guess. */
@@ -122,10 +125,22 @@ export function LoadDetail({ id }: { id: string }) {
     const r = getCarrierReadiness(withCarrierDefaults(carrierRecord));
     return { status: r.status, summary: readinessSummary(r) };
   }, [carrierRecord]);
-  const ctx = useMemo(
-    () => (load ? { load, broker: broker ? withBrokerDefaults(broker) : null, carrier: carrierReady, otherLoads: allLoads.filter((l) => l.id !== load.id) } : null),
-    [load, broker, carrierReady, allLoads]
+  const dispatcherPhone = useSyncExternalStore(noSubscribe, loadDispatcherPhone, () => '');
+  const sheet = useMemo(
+    () => (load ? sheetForLoad(load, carrierRecord, drivers.find((d) => d.id === load.driverId), yourName, dispatcherPhone) : null),
+    [load, carrierRecord, drivers, yourName, dispatcherPhone]
   );
+  const ctx = useMemo(() => {
+    if (!load || !sheet) return null;
+    const st = sheetState(load, sheet);
+    return {
+      load,
+      broker: broker ? withBrokerDefaults(broker) : null,
+      carrier: carrierReady,
+      otherLoads: allLoads.filter((l) => l.id !== load.id),
+      sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state,
+    };
+  }, [load, sheet, broker, carrierReady, allLoads]);
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const carrierNames = useMemo(() => Object.fromEntries(carriers.map((c) => [c.id, c.companyName])), [carriers]);
   const timeline = useMemo(
@@ -153,7 +168,7 @@ export function LoadDetail({ id }: { id: string }) {
       </main>
     );
   }
-  if (!load || !ctx || !next) return <main className="flex-1 p-6 text-sm text-slate-500">Loading load…</main>;
+  if (!load || !ctx || !next || !sheet) return <main className="flex-1 p-6 text-sm text-slate-500">Loading load…</main>;
 
   const c = load.call;
   const rate = calculateLoadRate({
@@ -280,6 +295,9 @@ export function LoadDetail({ id }: { id: string }) {
           )}
           {(load.rcCheck || bookingStageIndex(load.stage) >= bookingStageIndex('broker_setup')) && !['cancelled', 'tonu', 'carrier_rejected'].includes(load.stage) && (
             <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />
+          )}
+          {bookingStageIndex(load.stage) >= bookingStageIndex('booked') && !['invoiced', 'paid'].includes(load.stage) && (
+            <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />
           )}
           <AssignmentCard
             load={load}

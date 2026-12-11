@@ -15,8 +15,19 @@ import type { LoadRecord } from '@/types/loadRecord';
 const BOOKED = stageIndex('booked');
 
 /** Returns why this change is not allowed, or null when it is allowed. */
-export async function checkLoadUpdate(id: string, fields: Record<string, unknown>): Promise<{ title: string; reasons: string[] } | null> {
+export async function checkLoadUpdate(
+  id: string,
+  fields: Record<string, unknown>,
+  reason: string | null = null
+): Promise<{ title: string; reasons: string[] } | null> {
   const current = withLoadDefaults((await getRecord('loads', id)) as LoadRecord);
+
+  // A paid load is closed: no silent edits. The only allowed change is reopening it, with a reason.
+  if (current.stage === 'paid') {
+    const reopening = typeof fields.stage === 'string' && fields.stage !== 'paid';
+    if (!reopening) return { title: 'This load is paid and closed', reasons: ['Reopen it first (Change stage, with a reason)'] };
+    if (!reason?.trim()) return { title: 'Cannot reopen without a reason', reasons: ['Write why the load is being reopened'] };
+  }
   const next = withLoadDefaults({ ...current, ...fields } as LoadRecord);
 
   // Where the load "really" is: an exception stage counts as the stage it came from.

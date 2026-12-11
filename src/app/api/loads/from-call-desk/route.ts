@@ -1,5 +1,5 @@
 import { errorResponse, handleStorageError } from '@/lib/http';
-import { isLoadDraft, saveLoadFromCallDesk } from '@/lib/saveFromCallDesk';
+import { LoadClosedError, isLoadDraft, saveLoadFromCallDesk } from '@/lib/saveFromCallDesk';
 
 /**
  * POST /api/loads/from-call-desk  body: {"draft": <Call Desk draft>}
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
     const result = await saveLoadFromCallDesk(draft);
     return Response.json(result, { status: result.updatedExisting ? 200 : 201 });
   } catch (error) {
+    if (error instanceof LoadClosedError) return errorResponse(409, error.message);
     return handleStorageError(error);
   }
 }
