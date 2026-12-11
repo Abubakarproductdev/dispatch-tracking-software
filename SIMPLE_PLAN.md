@@ -117,11 +117,11 @@ These are the 12 simple stages. Every load always shows **one stage** and **its 
 - **Test:** open a load and answer "what is next, and what is missing?" in 5 seconds
 
 ### Step 8: Booking safety checks
-- [ ] "Carrier OK" button: records who approved, the rate approved and the time
-- [ ] Rate-confirmation checklist: tick each item that matches the RC (rate, pickup/delivery addresses and times, weight, equipment, commodity, reference numbers, detention/lumper/TONU terms); any mismatch → "Ask broker to correct RC"
-- [ ] **Cannot press "Booked"** until: carrier + truck assigned, carrier OK, broker packet approved, RC checked
-- [ ] If the rate or stops change after approval → the carrier must approve again
-- [ ] The same truck cannot be booked on two loads at overlapping times
+- [x] "Carrier OK" button: records who approved, the rate approved and the time
+- [x] Rate-confirmation checklist: tick each item that matches the RC (rate, pickup/delivery addresses and times, weight, equipment, commodity, reference numbers, detention/lumper/TONU terms); any mismatch → "Ask broker to correct RC"
+- [x] **Cannot press "Booked"** until: carrier + truck assigned, carrier OK, broker packet approved, RC checked
+- [x] If the rate or stops change after approval → the carrier must approve again
+- [x] The same truck cannot be booked on two loads at overlapping times
 - **Test:** acceptance tests 7, 12, 13, 14, 16 in `requirments/07_…md`
 
 ### Step 9: Driver dispatch sheet

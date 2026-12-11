@@ -6,12 +6,20 @@ import type { CallDetails, LoadFields, LoadStage } from '@/types/loadRecord';
 import type { BrokerFields } from '@/types/broker';
 import { getCarrierSetup } from '@/lib/brokers';
 import { EXCEPTION_STAGES, LOAD_STAGES, stageLabel } from '@/lib/loads';
+import { approvalState, getBookingBlockers, rcState, type BookingContext } from '@/lib/booking';
 
 /** Everything the checklist needs to know about the load and its links. */
 export interface LoadContext {
-  load: Pick<LoadFields, 'stage' | 'brokerId' | 'carrierId' | 'truckId' | 'driverId' | 'checks' | 'call' | 'stageBeforeException'>;
+  load: Pick<
+    LoadFields,
+    'stage' | 'brokerId' | 'carrierId' | 'truckId' | 'driverId' | 'checks' | 'call' | 'stageBeforeException' | 'carrierApproval' | 'rcCheck' | 'brokerLoadNumber'
+  > & { id: string };
   /** The linked broker, if it was found. */
   broker: Pick<BrokerFields, 'carrierSetups'> | null;
+  /** The carrier's readiness (Carriers page). Needed for the booking check. */
+  carrier?: BookingContext['carrier'];
+  /** All other loads, to catch the same truck booked twice. */
+  otherLoads?: BookingContext['otherLoads'];
 }
 
 export interface ChecklistItem {
@@ -25,6 +33,8 @@ export interface ChecklistItem {
   done: boolean;
   /** For auto items that are not done: where to fix it. */
   fixHint?: string;
+  /** A problem written as a full sentence (e.g. a booking blocker), not a missing detail. */
+  isProblem?: boolean;
 }
 
 type ItemRule = { id: string; label: string } & (
@@ -48,7 +58,7 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
   ],
   waiting_carrier_ok: [
     { id: 'carrier_ok.sent', label: 'Sent the load to the carrier (route, stops, rate, extra fees, unknowns)', kind: 'tick' },
-    { id: 'carrier_ok.approved', label: 'Carrier approved this load and this rate', kind: 'tick' },
+    { id: 'carrier_ok.approved', label: 'Carrier approved this load and this rate', kind: 'auto', isDone: (x) => approvalState(x.load).state === 'approved', fixHint: 'Record the carrier’s answer in “Carrier OK” below.' },
   ],
   broker_setup: [
     { id: 'setup.broker', label: 'Broker saved on the Brokers page', kind: 'auto', isDone: (x) => Boolean(x.load.brokerId && x.broker), fixHint: 'Enter the broker on the Call Desk and press Save to Loads again.' },
@@ -61,8 +71,9 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
     },
   ],
   rc_check: [
-    { id: 'rc.received', label: 'Rate confirmation received from the broker', kind: 'tick' },
-    { id: 'rc.matches', label: 'Every page of the RC matches the load (rate, stops, times, weight, equipment, fees)', kind: 'tick' },
+    { id: 'rc.received', label: 'Rate confirmation received from the broker', kind: 'auto', isDone: (x) => rcState(x.load).state !== 'not_received', fixHint: 'Enter the date it came in, in “Rate confirmation check” below.' },
+    { id: 'rc.matches', label: 'Every RC item checked and matching', kind: 'auto', isDone: (x) => rcState(x.load).state === 'ok', fixHint: 'Mark each item in “Rate confirmation check” below.' },
+    { id: 'rc.available', label: 'Broker confirmed the load is still available', kind: 'tick' },
     { id: 'rc.signed', label: 'RC signed by someone allowed to sign', kind: 'tick' },
   ],
   booked: [
@@ -141,16 +152,74 @@ export function getNextAction(ctx: LoadContext): NextAction {
   }
   const missing = getChecklist(ctx).filter((i) => !i.done);
   const next = nextStage(stage);
+
+  // A wrong RC needs a clearer instruction than "not all matching".
+  const rcItem = missing.find((m) => m.id === 'rc.matches');
+  const rcNow = rcState(ctx.load);
+  if (rcItem && rcNow.state === 'wrong') {
+    rcItem.label = 'RC has mistakes: ask the broker to correct it';
+    rcItem.isProblem = true;
+    rcItem.fixHint = 'The message is ready in “Rate confirmation check” below. Don’t sign until it is fixed.';
+  }
+  if (rcItem && rcNow.state === 'stale') {
+    rcItem.label = `Changed since the RC was checked (${rcNow.changes.join(', ')}): get and check a revised RC`;
+    rcItem.isProblem = true;
+    rcItem.fixHint = 'Use “New RC received” in “Rate confirmation check” below.';
+  }
+
+  // Booking: every safety check must pass before "Booked". The RC and "still available"
+  // checks are already items in this stage's checklist, so they are not listed twice.
+  if (next === 'booked') {
+    for (const b of bookingBlockers(ctx)) {
+      if (b.id === 'block.rc' || b.id === 'block.available') continue;
+      missing.push({ id: b.id, label: b.text, kind: 'auto', done: false, isProblem: true });
+    }
+  }
+
+  // After booking: if a key term changed, the carrier (and the RC) must be done again first.
+  if (stageIndex(stage) >= stageIndex('booked') && stage !== 'paid' && stage !== 'invoiced') {
+    const approval = approvalState(ctx.load);
+    if (approval.state !== 'approved') {
+      missing.unshift({
+        id: 'block.approval',
+        label: approval.state === 'stale' ? `Changed since the carrier approved (${approval.changes.join(', ')}): get the carrier’s OK again` : 'Carrier OK is missing',
+        kind: 'auto',
+        done: false,
+        isProblem: true,
+        fixHint: 'Record it in “Carrier OK” below.',
+      });
+    }
+    const rc = rcState(ctx.load);
+    if (rc.state === 'stale') {
+      missing.splice(approval.state === 'approved' ? 0 : 1, 0, {
+        id: 'block.rc',
+        label: `Changed since the RC was checked (${rc.changes.join(', ')}): get and check a revised RC`,
+        kind: 'auto',
+        done: false,
+        isProblem: true,
+        fixHint: 'Use “New RC received” in “Rate confirmation check” below.',
+      });
+    }
+  }
+
   if (missing.length > 0) {
     const first = missing[0];
     return {
-      text: first.kind === 'auto' ? `${first.label}: missing. ${first.fixHint ?? ''}`.trim() : `Do this, then tick it: ${first.label}.`,
+      text:
+        first.kind === 'tick'
+          ? `Do this, then tick it: ${first.label}.`
+          : `${first.label}${first.isProblem ? '.' : ': missing.'} ${first.fixHint ?? ''}`.trim(),
       missing,
       canMoveTo: null,
     };
   }
   if (!next) return { text: 'Load is paid and closed. Nothing more to do.', missing: [], canMoveTo: null };
   return { text: `Everything for “${stageLabel(stage)}” is done. Move the load to “${stageLabel(next)}”.`, missing: [], canMoveTo: next };
+}
+
+/** Everything that blocks "Booked" right now (also checked by the server). */
+export function bookingBlockers(ctx: LoadContext) {
+  return getBookingBlockers({ load: ctx.load, broker: ctx.broker, carrier: ctx.carrier ?? null, otherLoads: ctx.otherLoads ?? [] });
 }
 
 // ---------------------------------------------------------------------------

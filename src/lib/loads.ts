@@ -119,13 +119,19 @@ export function loadFromCall(
     checks: {},
     timeline: [],
     stageBeforeException: null,
+    carrierApproval: null,
+    rcCheck: null,
   };
 }
 
 /** Fills in fields that older saved loads may not have. */
-export function withLoadDefaults<L extends Partial<LoadFields>>(load: L): L & Pick<LoadFields, 'checks' | 'timeline' | 'stageBeforeException' | 'driverId'> {
+export function withLoadDefaults<L extends Partial<LoadFields>>(
+  load: L
+): L & Pick<LoadFields, 'checks' | 'timeline' | 'stageBeforeException' | 'driverId' | 'carrierApproval' | 'rcCheck'> {
   return {
     ...load,
+    carrierApproval: load.carrierApproval ?? null,
+    rcCheck: load.rcCheck ?? null,
     checks: load.checks ?? {},
     timeline: load.timeline ?? [],
     stageBeforeException: load.stageBeforeException ?? null,

@@ -8,6 +8,8 @@ import { StatusPill } from '@/components/records/RecordParts';
 import { fetchActivity, fetchRecord, fetchRecords, saveChanges } from '@/lib/api';
 import type { ActivityEntry, DbRecord } from '@/lib/db';
 import { withBrokerDefaults } from '@/lib/brokers';
+import { carrierDecisionFields, stageIndex as bookingStageIndex } from '@/lib/booking';
+import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
 import { calculateLoadRate, formatCurrency, formatRatePerMile } from '@/lib/calculations';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
 import { routeSummary, stageLabel, withLoadDefaults } from '@/lib/loads';
@@ -19,6 +21,7 @@ import type { Carrier } from '@/types/carrier';
 import type { Driver, Truck } from '@/types/fleet';
 import type { LoadFields, LoadRecord, LoadStage, TimelineNote } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
+import { CarrierOkCard, RcCheckCard } from './BookingCards';
 import { AssignmentCard, ChangeStageCard, ContactsCard, NextActionBox, StageBar, StageChecklist } from './LoadSidePanel';
 
 /** Shows a value, or "Unknown" when nothing was entered. Never fills in a guess. */
@@ -61,6 +64,7 @@ export function LoadDetail({ id }: { id: string }) {
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [documents, setDocuments] = useState<DbRecord[]>([]);
+  const [allLoads, setAllLoads] = useState<LoadRecord[]>([]);
   // Your name is kept in this browser (same as the Call Desk) and saved with each tick.
   const storedName = useSyncExternalStore(noSubscribe, loadDispatcherName, () => '');
   const [typedName, setTypedName] = useState<string | null>(null);
@@ -78,8 +82,10 @@ export function LoadDetail({ id }: { id: string }) {
       fetchRecords<Truck>('trucks'),
       fetchRecords<Driver>('drivers'),
       fetchRecords('documents'),
+      fetchRecords<LoadRecord>('loads'),
     ])
-      .then(([b, c, t, d, docs]) => {
+      .then(([b, c, t, d, docs, loads]) => {
+        setAllLoads(loads.map((l) => withLoadDefaults(l)));
         setBrokers(b);
         setCarriers(c);
         setTrucks(t);
@@ -110,7 +116,16 @@ export function LoadDetail({ id }: { id: string }) {
   );
 
   const broker = brokers.find((b) => b.id === load?.brokerId);
-  const ctx = useMemo(() => (load ? { load, broker: broker ? withBrokerDefaults(broker) : null } : null), [load, broker]);
+  const carrierRecord = carriers.find((c) => c.id === load?.carrierId);
+  const carrierReady = useMemo(() => {
+    if (!carrierRecord) return null;
+    const r = getCarrierReadiness(withCarrierDefaults(carrierRecord));
+    return { status: r.status, summary: readinessSummary(r) };
+  }, [carrierRecord]);
+  const ctx = useMemo(
+    () => (load ? { load, broker: broker ? withBrokerDefaults(broker) : null, carrier: carrierReady, otherLoads: allLoads.filter((l) => l.id !== load.id) } : null),
+    [load, broker, carrierReady, allLoads]
+  );
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const carrierNames = useMemo(() => Object.fromEntries(carriers.map((c) => [c.id, c.companyName])), [carriers]);
   const timeline = useMemo(
@@ -245,6 +260,27 @@ export function LoadDetail({ id }: { id: string }) {
         <aside className="flex flex-col gap-4 lg:order-2">
           <NextActionBox next={next} stage={load.stage} />
           <StageChecklist ctx={ctx} next={next} yourName={yourName} busy={busy} onToggle={toggleCheck} onMove={moveTo} />
+          {!['invoiced', 'paid', 'cancelled', 'tonu'].includes(load.stage) && (
+            <CarrierOkCard
+              key={`${load.carrierApproval?.at ?? 'none'}`}
+              load={load}
+              yourName={yourName}
+              busy={busy}
+              onDecide={(approval) =>
+                void save(
+                  carrierDecisionFields(load, approval),
+                  approval.decision === 'approved'
+                    ? `Carrier OK: approved by ${approval.carrierPerson}`
+                    : approval.decision === 'rejected'
+                      ? `Carrier rejected the load (${approval.carrierPerson})${approval.conditions ? `: ${approval.conditions}` : ''}`
+                      : `Carrier asked: ${approval.conditions}`
+                )
+              }
+            />
+          )}
+          {(load.rcCheck || bookingStageIndex(load.stage) >= bookingStageIndex('broker_setup')) && !['cancelled', 'tonu', 'carrier_rejected'].includes(load.stage) && (
+            <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />
+          )}
           <AssignmentCard
             load={load}
             trucks={trucks}

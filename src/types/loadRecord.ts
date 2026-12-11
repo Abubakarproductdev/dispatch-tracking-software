@@ -38,6 +38,63 @@ export interface TimelineNote {
   text: string;
 }
 
+/** The terms the carrier decides on. If any of these change, the carrier must approve again. */
+export interface MaterialTerms {
+  carrierId: string | null;
+  truckId: string | null;
+  brokerBaseRate: number | null;
+  isAllIn: string;
+  linehaul: number | null;
+  fuelSurcharge: number | null;
+  confirmedAdditionalCarrierPay: number | null;
+  stops: { type: string; place: string; date: string; startTime: string; endTime: string; timeZone: string }[];
+  totalWeightLbs: number | null;
+  commodity: string;
+  equipment: string;
+  hazmat: string;
+  reeferTempMinF: number | null;
+  reeferTempMaxF: number | null;
+}
+
+export type CarrierDecision = 'approved' | 'rejected' | 'needs_clarification';
+
+export interface CarrierApproval {
+  decision: CarrierDecision;
+  /** Who at the carrier answered, e.g. "Mike (owner)". */
+  carrierPerson: string;
+  method: 'phone' | 'text' | 'email' | 'in_person';
+  approvedRate: number | null;
+  conditions: string;
+  /** Dispatcher who recorded it, and when (UTC). */
+  recordedBy: string;
+  at: string;
+  terms: MaterialTerms;
+}
+
+export type RcItem =
+  | 'rate'
+  | 'pickup'
+  | 'delivery'
+  | 'weight'
+  | 'equipment'
+  | 'commodity'
+  | 'references'
+  | 'extra_terms'
+  | 'carrier_name';
+
+export interface RcCheck {
+  /** Local date the RC was received (YYYY-MM-DD). */
+  receivedOn: string | null;
+  items: Partial<Record<RcItem, 'matches' | 'wrong'>>;
+  note: string;
+  checkedBy: string;
+  checkedAt: string | null;
+  /** When the dispatcher asked the broker to fix it (UTC). */
+  correctionRequestedAt: string | null;
+  /** The terms the RC was checked against. */
+  terms: MaterialTerms | null;
+}
+
 export interface LoadFields {
   stage: LoadStage;
   /** The broker's own load / reference number. */
@@ -59,6 +116,8 @@ export interface LoadFields {
   timeline: TimelineNote[];
   /** Where the load was before it was cancelled / put on a problem, so it can go back. */
   stageBeforeException: LoadStage | null;
+  carrierApproval: CarrierApproval | null;
+  rcCheck: RcCheck | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

@@ -15,7 +15,7 @@ function fullLoad(): LoadFields {
   return loadFromCall(d, { brokerId: 'b1', carrierId: 'c1', carrierName: 'Carrier A', truckId: 't1', truckLabel: 'Unit 26' });
 }
 
-const ctx = (load: LoadFields, broker: LoadContext['broker'] = null): LoadContext => ({ load, broker });
+const ctx = (load: LoadFields, broker: LoadContext['broker'] = null): LoadContext => ({ load: { ...load, id: 'L1' }, broker });
 
 test('plan test: a new load says what is next and lists what is missing', () => {
   const load = fullLoad();
