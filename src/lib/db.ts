@@ -1,35 +1,19 @@
 /**
  * Dispatch Desk storage (server only).
  *
- * Everything is saved in ONE file: `.data/db.json` in the project folder
+ * With MONGODB_URI set, everything is saved in MongoDB (see onlineDb.ts).
+ * Without it, everything is saved in ONE file: `.data/db.json` in the project folder
  * (change the folder with the DISPATCH_DATA_DIR environment variable).
- * When an online database is connected (see onlineDb.ts), the same data is kept there instead.
  * Every create, update and delete also adds a line to the activity log,
  * so you can always see what changed, when, and why.
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { changeOnline, readOnline, usesOnlineDb } from './onlineDb';
+import { COLLECTIONS, type CollectionName } from './collections';
+import { changeOnline, getOnline, listActivityOnline, listOnline, usesOnlineDb } from './onlineDb';
 
-/** The kinds of records the app keeps. Each later plan step fills one of these in. */
-export const COLLECTIONS = [
-  'carriers',
-  'drivers',
-  'trucks',
-  'brokers',
-  'loads',
-  'problems',
-  'invoices',
-  'documents',
-  'calls',
-] as const;
-
-export type CollectionName = (typeof COLLECTIONS)[number];
-
-export function isCollectionName(value: string): value is CollectionName {
-  return (COLLECTIONS as readonly string[]).includes(value);
-}
+export { COLLECTIONS, isCollectionName, type CollectionName } from './collections';
 
 /** Any saved record. The app sets `id`, `createdAt` and `updatedAt`; everything else is the record's own fields. */
 export interface DbRecord {
@@ -97,7 +81,6 @@ function emptyDatabase(): Database {
 }
 
 async function readDatabase(): Promise<Database> {
-  if (usesOnlineDb()) return complete(await readOnline());
   let raw: string;
   try {
     raw = await fs.readFile(getDbFile(), 'utf8');
@@ -116,12 +99,7 @@ async function readDatabase(): Promise<Database> {
     );
   }
 
-  return complete(parsed);
-}
-
-/** Adds any collection that was introduced after the data was first saved. */
-function complete(saved: unknown): Database {
-  const parsed = (saved ?? {}) as Partial<Database>;
+  // Add any collection that was introduced after the file was first created.
   const db = emptyDatabase();
   for (const name of COLLECTIONS) {
     db.records[name] = parsed.records?.[name] ?? [];
@@ -158,12 +136,14 @@ async function swapIn(from: string, to: string): Promise<void> {
 // Changes run one after another, never at the same time, so two saves cannot overwrite each other.
 let queue: Promise<unknown> = Promise.resolve();
 
-function change<T>(work: (db: Database) => T): Promise<T> {
+function change<T>(collection: CollectionName, work: (db: Database) => T): Promise<T> {
   const run = async () => {
     if (usesOnlineDb()) {
-      return changeOnline((saved) => {
-        const data = complete(saved);
-        return { result: work(data), data };
+      return changeOnline<DbRecord, ActivityEntry, T>(collection, (records, activity) => {
+        const db = emptyDatabase();
+        db.records[collection] = records;
+        db.activity = activity;
+        return work(db);
       });
     }
     const db = await readDatabase();
@@ -220,13 +200,15 @@ function logActivity(
 // ---------------------------------------------------------------------------
 
 export async function listRecords(collection: CollectionName): Promise<DbRecord[]> {
+  if (usesOnlineDb()) return listOnline<DbRecord>(collection);
   const db = await readDatabase();
   return db.records[collection];
 }
 
 export async function getRecord(collection: CollectionName, id: string): Promise<DbRecord> {
-  const db = await readDatabase();
-  const record = db.records[collection].find((r) => r.id === id);
+  const record = usesOnlineDb()
+    ? await getOnline<DbRecord>(collection, id)
+    : (await readDatabase()).records[collection].find((r) => r.id === id);
   if (!record) throw new RecordNotFoundError(collection, id);
   return record;
 }
@@ -236,7 +218,7 @@ export function createRecord(
   fields: RecordFields,
   reason?: string | null
 ): Promise<DbRecord> {
-  return change((db) => {
+  return change(collection, (db) => {
     const at = nowUtc();
     const record: DbRecord = {
       ...withoutSystemFields(fields),
@@ -270,7 +252,7 @@ export function updateRecord(
   /** `quiet` is only for autosaving a call while it is going on: the finished call is what goes in the log. */
   options: { quiet?: boolean } = {}
 ): Promise<DbRecord> {
-  return change((db) => {
+  return change(collection, (db) => {
     const list = db.records[collection];
     const index = list.findIndex((r) => r.id === id);
     if (index === -1) throw new RecordNotFoundError(collection, id);
@@ -307,7 +289,7 @@ export function deleteRecord(
   id: string,
   reason?: string | null
 ): Promise<DbRecord> {
-  return change((db) => {
+  return change(collection, (db) => {
     const list = db.records[collection];
     const index = list.findIndex((r) => r.id === id);
     if (index === -1) throw new RecordNotFoundError(collection, id);
@@ -336,10 +318,12 @@ export async function listActivity(filter: {
   recordId?: string;
   limit?: number;
 } = {}): Promise<ActivityEntry[]> {
+  const limit = filter.limit ?? 200;
+  if (usesOnlineDb()) return listActivityOnline<ActivityEntry>({ ...filter, limit });
   const db = await readDatabase();
   return db.activity
     .filter((entry) => !filter.collection || entry.collection === filter.collection)
     .filter((entry) => !filter.recordId || entry.recordId === filter.recordId)
     .reverse()
-    .slice(0, filter.limit ?? 200);
+    .slice(0, limit);
 }

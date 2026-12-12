@@ -34,13 +34,13 @@ npm run build
 
 ## Deploying to Vercel
 
-Vercel cannot keep files in the app's folder, so the online version needs a database and a password:
+Vercel cannot keep files in the app's folder, so the online version saves everything in MongoDB:
 
-1. In the Vercel project, open **Storage** and add a **Neon** (Postgres) database. This sets `DATABASE_URL`.
-2. Open **Settings → Environment Variables** and add `APP_PASSWORD` with a long password.
+1. In MongoDB Atlas, open **Network Access** and allow access from anywhere (`0.0.0.0/0`). Vercel has no fixed address.
+2. In the Vercel project, open **Settings → Environment Variables** and add `MONGODB_URI` and `APP_PASSWORD` (a long password).
 3. Redeploy. The browser asks for the password; any user name works.
 
-The tables are made on first use. Vercel does not accept uploads over about 4.5 MB.
+The collections are made on first use, in the database `dispatch_desk`. Vercel does not accept uploads over about 4.5 MB.
 
 ## How to Change Carrier Target Rates
 
