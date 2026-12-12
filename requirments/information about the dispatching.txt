@@ -1,0 +1,383 @@
+types trucks:
+1-reefers:
+48-53 feets
+comes with fridges and temperatures
+
+2-vans:
+same reefers
+48-53 feets
+no tempertures
+
+3-power only:
+only truck engines
+we can rent and hook containers on them
+
+4- flat bed:
+no roof
+48-53 feets
+
+5-box trucks:
+18 feets, 24 feets, 22 feets, 26 feets.
+most loads avaible for them.
+7400-10000pounds
+
+
+terminologies:
+1-load:
+actual wegith and has to be transferred
+
+2-load board:
+software for finding loads
+
+3-owner operator:
+the person who has his own truck and working under his own llc or rented on mature llc.
+
+4-carrier company:
+the company who has trucks
+trucks can be their own, and some other truck owner gve them truck to run too.
+
+5-tms:
+transport management system
+system to manage all transport in USA.
+meaning location of the drive, the track of the drive through which he is going and all the communications are monitored through this system.
+
+6-ELD:
+electronic locking device
+this is the device in the truck, which give the truck location, and everything, giving their track, and all communication stuff.
+
+7-DOT:
+department of transport. US-DOT. all the tms and transport and managed by DOT.
+
+8-FMCSA:
+fedral monitoring carrier safety administration.
+
+9-DOT number:
+it is the number through which we track a trucker.
+any trucker can be tracked thorugh their dot number.
+
+10- MC number:
+whenever you go from one state to another state, gov tracks you through this number.
+
+11-interstate:
+we can go through one state to another
+
+12-intrastate:
+he can one work in one state.
+
+13- state:
+total state 52 in USA.
+14-regions:
+only 7 in USA
+
+15- OTR:
+over the role
+if driver takes our load from one state or one region to another, we call it otr.
+
+16-CDL:
+commercial driving licence
+
+17-RMP:
+rate per mile.
+
+18-HOS:
+hours of services. like how many hours trucker can drive continuously. trucker can only drive 14 hours continuously(he must sleep 10 hours next). also the trucker must need 30 mins of break after aevery 8 hrs. the TMS manges and tracks this.
+
+19-Lumper:
+the guy who load the goods to trucks. and takes his fee.
+
+20-POD:
+proof of delivery. whenever the trucker delivers some goods, he must signed this document. so we can aaply for payments.
+
+21-FTL:
+full truck load
+
+22-LTL:
+partial truck LOAD.
+
+23-Haul:
+
+the point from where the trucker takes the good and the point to where the trucker delever the goods. 
+meaning the the the track between shipper and destination point.
+short haul is under 250miles, and long hauls are above 350miles.
+
+
+
+
+
+
+
+
+
+5 Main Roles of a Truck Dispatcher
+
+1. Routing and Scheduling
+
+Find loads for the driver.
+
+Plan the best route to save time and fuel.
+
+Avoid heavy traffic and unnecessary tolls.
+
+Find a return load for the driver.
+
+2. Communication
+
+Communicate with brokers, shippers, and drivers.
+
+Find and book loads after getting the driver's approval.
+
+Handle calls and messages on behalf of the driver.
+
+Send pickup and delivery addresses to the driver.
+
+3. Tracking and Monitoring
+
+Track the driver's location.
+
+Confirm when the load is picked up.
+
+Monitor the driver's journey.
+
+Update the broker about pickup, location, and delivery status.
+
+4. Documentation
+
+Complete the carrier packet.
+
+Sign the rate confirmation.
+
+Collect the BOL (Bill of Lading) and POD (Proof of Delivery).
+
+Prepare and send invoices.
+
+Submit payment requests after delivery.
+
+5. Rules, Regulations, and Driver Safety
+
+Make sure the driver follows US trucking laws.
+
+Check that truck inspections are completed.
+
+Remind the driver to keep insurance up to date.
+
+Make sure the driver follows legal driving-hour limits.
+
+Warn against drunk driving and unsafe driving.
+
+Remind the driver to check that the actual loaded items match the BOL before signing.
+
+Important: A dispatcher handles communication, load booking, tracking, and paperwork. The driver mainly focuses on safely picking up and delivering the load.
+
+
+
+
+
+
+
+documentation in all the process:
+
+Carrier Company documents:
+1-Mc
+2-Dot
+3-COI(certificate of Insurance)
+4-W-9 form
+5- Voided check /NoA(if NOA then it means the trucking company has factoring company)
+
+ Bonus documents:
+1-liquor permit
+2-Hazmat permit
+3-tanker endorsement
+
+
+Broker or Load Documents:
+1-CARRIER Packet
+2-rate confirmation latter.
+3- driver sheet.
+4-Invoice.
+5-BOL AND POD.
+
+Process:
+
+Okay, whenever we work with any broker , he send a carrier packet, a form to fill by our driver, which we will fill at his (drivers) behalf and send it to the broker. then we will fill the information using W9 form.
+
+and  sometimes the broker asks for the MC number or DOT number or the MC certificate, then we will have to send him a certificate that we got from the driver.
+
+brokers also asks for the COI
+
+Whenever we book some load, the broker sends us load confirmation or rate confirmation. we will have to confirm if each of the detail in the is correct or not, every single thing.
+
+Okay, whenever our driver will go to pick up the load, he will have that rate confirmation, load confirmation with him, and he will show them to the shipper.
+
+The shipper will confirm this rate confirmation and load the goods in the truck. After loading the goods in the truck, he will give the BOL, bill of lading, to the driver.
+BOL have all the details of the loads and the goods, like what type of goods are there, how many of the goods are there, and where are they located inside the truck. And we have to confirm that everything that has been written in the BOL must have been present into the truck, so that at the receiver's end we do not have any kind of problem.
+
+After the delivery, we give that BOL to the receiver, and the receiver sign that BOL, and that BOL becomes the POD, the proof of delivery, that we will give to the factoring company or the broker if applying direct payments.
+
+If the carrier has a factoring company, then the truck driver will send the details of the factoring company, and we will have to make the invoice that will directly send the money to the factoring company. If the carrier company does not have a factoring company, then the driver will send the voided check, which of which information we will have to put on the invoice so that brokers can send money directly into our bank account, which usually take 1 month.
+
+And as for the factoring company, we must send him the proof of delivery POD, so that the factoring company know that we have successfully delivered the goods, and then they are ready to send the money.
+
+NOA is a notice of assignment, which is an agreement between a factoring company and a carrier company like a trucking company. And we do not need it much, and we will only need to send it to the broker when applying for the payments.
+
+
+
+Problems at shippers:
+
+1-tono:
+truck order not used
+
+2-driver assist:
+when broker said you have to load yourself and uload yourself.(we usually get paid more for this)
+
+3- lumper fee:
+the fee taken by the lumpers to load the goods and unload them.
+Okay, sometimes when you go to the shipper and they say they have a lumpers and lumpers took fee from us, just loads the good. And we didn't know that and broker didn't tell us about that. Then we will have to pay the charges fee from the broker of that. That's called a lumper fee.
+
+4-dentention fee:
+Okay so now detention means that whenever a broker mentioned that the shipper goods are first come first serve. And we got there first. Like for example the timing was from 3 p.m. to 6 p.m. and we reached there at 4 a.m. And we came first. But we still need to wait for three to four hours just to load the goods or just waiting. Then we charge detention fees from the broker per hour.
+
+5-layover:
+And the layer adjustment means that when you have to wait for one whole day. Like for example if broker told you to pick up the goods at 3 p.m. today and we got there around time and then the shipper told us that we can't load goods on your truck today and we can only load goods tomorrow. So we have to wait for one day and that's why we have to charge broker for that particular one day for waiting. And that's a layover fee, lay out or layover fee.
+
+
+other problems:
+1. Truck breaks down after picking up the load
+Situation: You booked a load, the driver picked it up, and while travelling to the receiver, the truck develops a mechanical problem.
+
+For example:
+- Tire blowout.
+- Engine failure.
+- Transmission problem.
+- Truck accident.
+- Reefer malfunction (for temperature-controlled freight).
+What should the dispatcher do?
+1. Ask the driver for their exact location and the nature of the problem.
+2. Ask whether the cargo is safe.
+3. Inform the carrier/owner immediately.
+4. Contact the broker and explain the situation.
+5. Provide an estimated delay if possible.
+6. Arrange roadside assistance or towing through the carrier.
+7. Keep the broker updated until the issue is resolved.
+Example conversation with broker:
+
+"Hi, I'm calling regarding load #12345. Our driver has experienced a mechanical issue approximately 50 miles from the delivery location. We're arranging roadside assistance. I'll keep you updated with the revised ETA."
+
+Who pays for the loss?
+
+It depends on the circumstances, contracts, and insurance coverage.
+- Mechanical repairs: Generally the carrier.
+- Towing: Generally the carrier.
+- Cargo damage: Depends on liability and insurance.
+- Late delivery: Depends on the rate confirmation and applicable agreements.
+Never promise the broker that the carrier will cover every expense before discussing it with the carrier.
+2. Driver gets robbed or cargo gets stolen
+Situation: Your driver stops at a truck stop, and someone steals the trailer or breaks into the trailer and steals the goods.
+
+What should the dispatcher do?
+1. Make sure the driver is safe.
+2. Tell the driver to contact 911 if there is immediate danger or an emergency.
+3. Report the theft to the police.
+4. Inform the carrier/owner immediately.
+5. Notify the broker about the incident.
+6. Contact the carrier's insurance provider.
+7. Preserve police reports, photographs, GPS information, and other evidence.
+Example conversation with broker:
+
+"Unfortunately, our driver has reported a cargo theft incident. The police have been notified, and we're coordinating with the carrier's insurance company. We'll provide the police report and further updates as soon as available."
+
+Important: Never tell the driver to chase thieves or put themselves in danger to recover the cargo.
+3. Driver cancels 20 minutes before pickup
+This is a very common dispatching problem.
+
+Situation:
+- You find a load.
+- You negotiate with the broker.
+- The broker sends the rate confirmation.
+- Your driver initially agrees.
+- You confirm the load.
+- Twenty minutes before pickup, the driver tells you the truck has a mechanical problem and cannot pick up the load.
+What should you do?
+1. Confirm the problem with the driver.
+2. Inform the carrier/owner.
+3. Immediately contact the broker.
+4. Explain that the truck cannot make the pickup.
+5. Apologize and request a cancellation without a penalty.
+6. If the carrier has another suitable truck, ask whether the broker will allow a truck substitution.
+Example conversation:
+
+"Hi, unfortunately, our driver has reported a mechanical issue during the pre-trip inspection. The truck won't be able to make the scheduled pickup. We're sorry for the inconvenience. Could you please cancel the load without a TONU charge?"
+
+What is TONU?
+Important dispatching term
+TONU = Truck Ordered Not Used.
+
+It is a cancellation fee that a broker may pay when a truck has been dispatched or ordered for a load but is not used.
+
+For example:
+- Agreed load rate: $2,000.
+- Driver arrives at the pickup location.
+- Shipper cancels the load.
+- Broker agrees to pay $250 TONU.
+However, TONU is not automatically guaranteed. It depends on the circumstances and the rate confirmation or broker-carrier agreement.
+
+If the carrier cancels because of its own truck problem, the broker may refuse TONU.
+4. Goods are missing at delivery
+This is another important situation.
+
+Situation:
+
+You booked a load containing 500 boxes.
+
+The driver picks up the shipment, but when the receiver unloads it, they report that only 480 boxes arrived.
+
+There are several possible explanations:
+- The shipper loaded only 480 boxes.
+- The driver failed to secure the shipment.
+- Some goods were lost during transportation.
+- Some goods were stolen.
+- Goods were damaged or rejected.
+What should the dispatcher do?
+1. Ask the driver to stop and not leave the delivery location until the shortage is documented, if safe and permitted.
+2. Ask the receiver to document the actual quantity received.
+3. Check the Bill of Lading (BOL).
+4. Compare the pickup quantity with the delivery quantity.
+5. Ask for photographs and written documentation.
+6. Inform the broker and carrier.
+7. Follow the carrier's instructions regarding the cargo claim.
+Example:
+Pickup documentation
+Total boxes listed on BOL
+
+500
+
+
+Delivery documentation
+Boxes received
+
+480
+
+Missing boxes
+
+20
+
+Shortage discrepancy
+
+Important: The driver should not sign a clean delivery receipt if there is a shortage or damage. The discrepancy should be written on the delivery receipt before signing.
+
+If the shipper originally loaded only 480 boxes, the pickup BOL and loading records can help establish that the shortage existed before transportation.
+5. Other common problems dispatchers face
+Here are some other situations you should understand.
+Problem	What the dispatcher should do
+Driver is running late	Inform broker and provide updated ETA.
+Shipper takes too long to load	Document arrival/departure times and request detention if applicable.
+Receiver refuses delivery	Contact broker immediately and request instructions.
+Wrong delivery address	Contact broker for corrected instructions.
+Reefer temperature issue	Inform carrier and broker immediately; preserve temperature records.
+Driver gets into an accident	Ensure safety, call emergency services if needed, notify carrier and broker.
+Load is overweight	Do not continue until the carrier resolves the issue legally.
+Trailer gets damaged	Inform carrier, document damage, and arrange repairs.
+Broker stops responding	Escalate through the broker's operations team and document communication.
+Driver misses appointment	Inform broker, request a new appointment, and document the reason.
+
+
+

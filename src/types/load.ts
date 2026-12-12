@@ -15,7 +15,7 @@ export type EquipmentType =
 export type LoadType = 'full' | 'partial' | 'ltl' | 'not_sure';
 export type StopType = 'pickup' | 'delivery';
 export type LoadingMethod = 'live' | 'drop_trailer' | 'driver_unload' | 'other';
-export type MileageSource = 'DAT' | 'Maps' | 'Broker' | 'Other';
+export type MileageSource = 'DAT' | 'Maps' | 'Broker' | 'Route map' | 'Other';
 export type MarketSource = 'DAT' | 'Truckstop' | 'Other';
 
 export type LumperPayer =
@@ -135,6 +135,19 @@ export interface BookingChecklist {
   manuallyBookedAt: string;
 }
 
+export interface BrokerCallTerms {
+  negotiable: YesNoUnknown;
+  ourAsk: number | null;
+  brokerCounter: number | null;
+  paymentTermsDays: number | null;
+  quickPay: YesNoUnknown;
+  quickPayFeePercent: number | null;
+  packetRequired: YesNoUnknown;
+  /** Documents and confirmations the broker wants (POD, lumper receipt, signed RC…). */
+  docsNeeded: string;
+  restrictions: string;
+}
+
 export interface LoadDraft {
   id: string;
   createdAt: string;
@@ -250,4 +263,6 @@ export interface LoadDraft {
     negotiationBufferPercent: number | null;
   };
   bookingChecklist: BookingChecklist;
+  /** Payment and paperwork terms asked on the broker call. Missing on older drafts. */
+  terms?: BrokerCallTerms;
 }
