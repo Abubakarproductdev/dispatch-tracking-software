@@ -26,21 +26,12 @@ export interface CallStamp {
 
 /** The documents to ask for, split into "always" and "depends". */
 export const ALWAYS_DOCS: CarrierDocumentType[] = ['dispatch_agreement', 'coi', 'w9'];
-export const DEPENDS_DOCS: { type: CarrierDocumentType; when: string }[] = [
-  { type: 'mc_certificate', when: 'Carriers with their own MC (interstate)' },
-  { type: 'noa', when: 'Only if they use factoring' },
-  { type: 'voided_check', when: 'Only if the broker pays them directly' },
-  { type: 'boc3', when: 'If a broker asks. Interstate carriers file it with FMCSA' },
-  { type: 'dot_registration', when: 'If a broker asks (MCS-150 copy)' },
-  { type: 'hazmat_permit', when: 'Only if they haul hazmat' },
-  { type: 'liquor_permit', when: 'Only if they haul alcohol' },
-  { type: 'drivers_license', when: 'Only if a broker or insurer really needs it. Private ID: email only' },
-];
+export const DEPENDS_DOCS: CarrierDocumentType[] = ['mc_certificate', 'noa', 'voided_check', 'boc3', 'dot_registration', 'hazmat_permit', 'liquor_permit', 'drivers_license'];
 
 /** The documents this carrier needs, from the same rules the carrier page uses. */
 export function suggestedDocs(d: CallData): CarrierDocumentType[] {
   const fields = applyToCarrier(emptyCarrierFields(), d, { by: '', at: '', today: '' });
-  return [...ALWAYS_DOCS, ...DEPENDS_DOCS.map((x) => x.type)].filter((t) => ALWAYS_DOCS.includes(t) || documentRequirement(fields, t) === 'required');
+  return [...ALWAYS_DOCS, ...DEPENDS_DOCS].filter((t) => ALWAYS_DOCS.includes(t) || documentRequirement(fields, t) === 'required');
 }
 
 export function applyToCarrier(carrier: CarrierFields, d: CallData, stamp: CallStamp): CarrierFields {

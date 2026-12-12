@@ -61,11 +61,6 @@ const TABS = [
 ];
 
 type View = 'script' | 'details' | 'route';
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'script', label: 'Call script' },
-  { id: 'route', label: 'Route map' },
-  { id: 'details', label: 'All details' },
-];
 
 const emptySubscribe = () => () => {};
 
@@ -325,7 +320,7 @@ function LoadCallDeskClient() {
     setDraft(fresh);
     setFromLoad(null);
     setActiveTab(0);
-    showToast('Started a fresh load draft.');
+    if (view === 'details') showToast('Started a fresh load draft.');
   };
 
   const handleSaveDraftToList = () => {
@@ -397,20 +392,7 @@ function LoadCallDeskClient() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {view !== 'details' && (
-        <div className="no-print px-4 pt-6 sm:px-6">
-          <div className="mx-auto flex w-full max-w-[1392px] flex-wrap items-end justify-between gap-3">
-            <div>
-              <Link href="/call-desk" className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">Call Desk</Link>
-              <h1 className="mt-1 text-2xl font-semibold">Calling brokers</h1>
-            </div>
-            <button type="button" onClick={handleNewLoad} className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
-              New broker call
-            </button>
-          </div>
-        </div>
-      )}
+    <div className={view === 'script' ? 'flex flex-1 flex-col' : 'flex min-h-screen flex-1 flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100'}>
       {view === 'details' && <HeaderBar
         dispatcherName={draft.dispatcherName}
         onDispatcherNameChange={(name) => {
@@ -434,16 +416,17 @@ function LoadCallDeskClient() {
         lastSavedAt={draft.updatedAt}
       />}
 
-      <TruckSelectorStrip
-        trucks={trucks}
-        selectedCarrierFilter={draft.selectedCarrierFilter}
-        selectedTruckId={draft.selectedTruckId}
-        onCarrierFilterChange={handleCarrierFilterChange}
-        onTruckChange={handleSelectTruck}
-        onOpenTruckProfiles={openTruckProfiles}
-        // The script shows these next to the question instead.
-        compatibilityIssues={view === 'details' ? compatibilityIssues : null}
-      />
+      {view === 'details' && (
+        <TruckSelectorStrip
+          trucks={trucks}
+          selectedCarrierFilter={draft.selectedCarrierFilter}
+          selectedTruckId={draft.selectedTruckId}
+          onCarrierFilterChange={handleCarrierFilterChange}
+          onTruckChange={handleSelectTruck}
+          onOpenTruckProfiles={openTruckProfiles}
+          compatibilityIssues={compatibilityIssues}
+        />
+      )}
 
       {toastMessage && (
         <div
@@ -456,32 +439,16 @@ function LoadCallDeskClient() {
 
       {/* Main Content */}
       <main className="no-print mx-auto w-full max-w-[1440px] flex-1 px-4 py-4 sm:px-6">
-        {fromLoad && (
+        {fromLoad && view === 'details' && (
           <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/40">
-            You are changing a saved load. Press “Save to Loads” when done, then{' '}
-            <Link href={`/loads/${fromLoad}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">go back to the load</Link>.
+            <Link href={`/loads/${fromLoad}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Back to the load</Link>
           </p>
         )}
-        <nav aria-label="Broker call views" className="mb-5 flex flex-wrap gap-1 border-b border-slate-300 dark:border-slate-800">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              aria-current={view === v.id ? 'page' : undefined}
-              onClick={() => {
-                setView(v.id);
-                if (v.id === 'route') setRouteOpened(true);
-              }}
-              className={`-mb-px min-h-[44px] border-b-2 px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 ${
-                view === v.id
-                  ? 'border-blue-600 text-blue-700 dark:text-blue-300'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
-        </nav>
+        {view !== 'script' && !(fromLoad && view === 'details') && (
+          <button type="button" onClick={() => setView('script')} className="mb-4 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+            Back to the call
+          </button>
+        )}
 
         {/* Stays in place once opened, so results are not lost when switching views. */}
         {routeOpened && (
@@ -506,20 +473,28 @@ function LoadCallDeskClient() {
           </div>
         )}
 
-        {view === 'script' && (
+        {/* Stays in place while the map or the form is open, so the call goes on where it was. */}
+        <div hidden={view !== 'script'} className="mx-auto max-w-2xl py-4">
           <BrokerCall
             key={draft.id}
             draft={draft}
             onUpdateDraft={updateDraft}
             onOpenDraft={setDraft}
             calc={calc}
+            trucks={trucks}
             truck={activeTruck}
+            onSelectTruck={handleSelectTruck}
             carrier={(activeTruck && carrierByTruck[activeTruck.id]) || null}
             truckIsSaved={trucksFromDispatchDesk}
             issues={compatibilityIssues}
             onNewCall={handleNewLoad}
+            keepDraft={Boolean(fromLoad)}
+            onOpenView={(next) => {
+              setView(next);
+              if (next === 'route') setRouteOpened(true);
+            }}
           />
-        )}
+        </div>
 
         {view === 'details' && (
         <>
@@ -623,7 +598,7 @@ function LoadCallDeskClient() {
       </main>
 
       {/* Local Storage Privacy Footer */}
-      <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+      {view === 'details' && <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-center gap-2">
           <Info className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
           <span>
@@ -633,7 +608,7 @@ function LoadCallDeskClient() {
             Do not store bank details, passwords, MC portal credentials, or sensitive documents.
           </span>
         </div>
-      </footer>
+      </footer>}
 
       {/* Modals */}
       <TruckProfilesModal

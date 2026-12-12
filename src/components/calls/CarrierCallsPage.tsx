@@ -3,14 +3,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { UserCheck, UserPlus } from 'lucide-react';
 import { StatusPill } from '@/components/records/RecordParts';
 import { useNow } from '@/components/ui/useNow';
 import { useYourName } from '@/components/ui/useYourName';
 import { fetchRecords, removeRecord, saveChanges, startCall } from '@/lib/api';
-import { CALL_KIND_LABELS, OUTCOME_LABELS, openFollowUps } from '@/lib/calls/outcomes';
+import { OUTCOME_LABELS, openFollowUps } from '@/lib/calls/outcomes';
 import type { CallRecord } from '@/types/call';
-import { ChoiceBody, choiceClass } from './CallDeskHome';
+import { choiceClass } from './CallDeskHome';
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -75,16 +74,11 @@ export function CarrierCallsPage() {
     );
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
-      <Link href="/call-desk" className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">Call Desk</Link>
-      <h1 className="mb-5 mt-1 text-2xl font-semibold">Calling carriers</h1>
+    <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8 sm:px-6">
+      <h1 className="mb-6 text-2xl font-semibold">New or old carrier?</h1>
       <div className="grid gap-4 sm:grid-cols-2">
-        <button type="button" disabled={busy} onClick={() => begin({ kind: 'new_carrier' })} className={`${choiceClass} text-left`}>
-          <ChoiceBody icon={UserPlus} title="New Carrier Call" text="First call. Find out who they are and if they want a dispatcher." />
-        </button>
-        <Link href="/call-desk/carriers/old" className={choiceClass}>
-          <ChoiceBody icon={UserCheck} title="Old Carrier Call" text="Check in with a carrier you already work with." />
-        </Link>
+        <button type="button" disabled={busy} onClick={() => begin({ kind: 'new_carrier' })} className={choiceClass}>New carrier</button>
+        <Link href="/call-desk/carriers/old" className={choiceClass}>Old carrier</Link>
       </div>
       {error && <p role="alert" className="mt-4 text-sm font-medium text-red-700 dark:text-red-400">{error}</p>}
 
@@ -93,7 +87,7 @@ export function CarrierCallsPage() {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{c.title}</span>
             <span className="text-sm text-slate-500 dark:text-slate-400">
-              {when(c.followUpAt!)} · {c.outcome && OUTCOME_LABELS[c.outcome]}
+              {when(c.followUpAt!)}
             </span>
           </span>
           {now > 0 && Date.parse(c.followUpAt!) <= now && <StatusPill tone="red">Due</StatusPill>}
@@ -101,23 +95,31 @@ export function CarrierCallsPage() {
           <button type="button" className={small} onClick={() => act(() => saveChanges('calls', c.id, { followUpDone: true }, `No call needed${yourName ? ` (by ${yourName})` : ''}`))}>Not needed</button>
         </>
       ))}
-      {list('Unfinished calls', open, (c) => (
+      {list('Not finished', open, (c) => (
         <>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{c.title}</span>
-            <span className="text-sm text-slate-500 dark:text-slate-400">Started {when(c.startedAt)}</span>
+            <span className="text-sm text-slate-500 dark:text-slate-400">{when(c.startedAt)}</span>
           </span>
           <Link href={`/call-desk/calls/${c.id}`} className={`${small} inline-flex items-center`}>Continue</Link>
           <button type="button" className={small} onClick={() => window.confirm(`Delete the unfinished call “${c.title}”?`) && act(() => removeRecord('calls', c.id, 'Unfinished call deleted'))}>Delete</button>
         </>
       ))}
-      {list('Recent calls', recent, (c) => (
-        <Link href={`/call-desk/calls/${c.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-2 hover:underline">
-          <span className="min-w-0 flex-1 truncate font-medium">{c.title}</span>
-          <span className="text-sm text-slate-500 dark:text-slate-400">{c.outcome && OUTCOME_LABELS[c.outcome]} · {when(c.startedAt)}</span>
-          <span className="sr-only">{CALL_KIND_LABELS[c.kind]}</span>
-        </Link>
-      ))}
+      {recent.length > 0 && (
+        <details className="mt-6">
+          <summary className="cursor-pointer text-sm font-semibold">Past calls</summary>
+          <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            {recent.map((c) => (
+              <li key={c.id}>
+                <Link href={`/call-desk/calls/${c.id}`} className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2 hover:underline">
+                  <span className="min-w-0 truncate font-medium">{c.title}</span>
+                  <span className="shrink-0 text-sm text-slate-600 dark:text-slate-400">{c.outcome && OUTCOME_LABELS[c.outcome]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </main>
   );
 }

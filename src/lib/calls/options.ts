@@ -46,18 +46,15 @@ export const EQUIPMENT_BY_TRAILER: Record<string, string[]> = {
   other: ['Straps', 'Chains', 'Binders', 'Tarps', 'Ramps', 'Load bars', 'Edge protectors', 'Winch'],
 };
 
-const enclosed = (d: CallData) => ['dry_van', 'reefer', 'box_truck', 'sprinter_van', 'other'].includes(str(d, 'trailerType'));
 const isReefer = (d: CallData) => str(d, 'trailerType') === 'reefer';
 
 /** Size and weight questions, only the ones that make sense for the trailer. */
 export const SIZE_FIELDS: CallField[] = [
-  { key: 'lengthFeet', label: 'Trailer / box length', type: 'number', unit: 'ft', showIf: (d) => str(d, 'trailerType') !== 'power_only' },
-  { key: 'interiorWidthIn', label: 'Inside width', type: 'number', unit: 'in', showIf: enclosed },
-  { key: 'interiorHeightIn', label: 'Inside height', type: 'number', unit: 'in', showIf: enclosed },
-  { key: 'maxPayloadLbs', label: 'Most weight it can haul', type: 'number', unit: 'lbs' },
-  { key: 'palletSpaces', label: 'Pallet spaces', type: 'number', showIf: enclosed },
-  { key: 'reeferTempMinF', label: 'Coldest temperature', type: 'number', unit: '°F', showIf: isReefer },
-  { key: 'reeferTempMaxF', label: 'Warmest temperature', type: 'number', unit: '°F', showIf: isReefer },
+  { key: 'lengthFeet', label: 'Length', type: 'number', unit: 'ft', showIf: (d) => str(d, 'trailerType') !== 'power_only' },
+  { key: 'maxPayloadLbs', label: 'Most weight', type: 'number', unit: 'lbs' },
+  { key: 'palletSpaces', label: 'Pallet spaces', type: 'number', showIf: (d) => ['dry_van', 'reefer', 'box_truck', 'sprinter_van'].includes(str(d, 'trailerType')) },
+  { key: 'reeferTempMinF', label: 'Coldest', type: 'number', unit: '°F', showIf: isReefer },
+  { key: 'reeferTempMaxF', label: 'Warmest', type: 'number', unit: '°F', showIf: isReefer },
 ];
 
 export const EQUIPMENT_FIELD: CallField = { key: 'equipmentList', label: 'What do you carry?', type: 'multi', options: [] };

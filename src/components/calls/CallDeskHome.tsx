@@ -1,34 +1,31 @@
+'use client';
+
 import Link from 'next/link';
-import { Building2, Headset, UserCheck, UserPlus, type LucideIcon } from 'lucide-react';
+import { useState } from 'react';
+import { MyDetails } from './MyDetails';
 
-const choice =
-  'flex min-h-40 flex-col justify-center gap-3 rounded-xl border border-slate-200 bg-white p-6 hover:border-blue-600 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800';
-
-export function ChoiceBody({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
-  return (
-    <>
-      <Icon className="h-7 w-7 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-      <span className="text-xl font-semibold">{title}</span>
-      <span className="text-sm text-slate-600 dark:text-slate-400">{text}</span>
-    </>
-  );
-}
+export const choiceClass =
+  'flex min-h-28 items-center justify-center rounded-xl border border-slate-300 bg-white p-6 text-center text-xl font-semibold hover:border-blue-600 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800';
 
 /** First screen of the Call Desk: who are you calling? */
 export function CallDeskHome() {
+  const [editing, setEditing] = useState(false);
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-10 sm:px-6">
-      <h1 className="mb-6 text-2xl font-semibold">Who are you calling?</h1>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Link href="/call-desk/carriers" className={choice}>
-          <ChoiceBody icon={Headset} title="Calling Carriers" text="Owner-operators and fleets: new ones, or the ones you work with." />
-        </Link>
-        <Link href="/call-desk/brokers" className={choice}>
-          <ChoiceBody icon={Building2} title="Calling Brokers" text="Ask about a load, negotiate the rate and check the route." />
-        </Link>
-      </div>
+    <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8 sm:px-6">
+      {editing ? (
+        <MyDetails onDone={() => setEditing(false)} />
+      ) : (
+        <>
+          <h1 className="mb-6 text-2xl font-semibold">Who are you calling?</h1>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Link href="/call-desk/carriers" className={choiceClass}>Carrier</Link>
+            <Link href="/call-desk/brokers" className={choiceClass}>Broker</Link>
+          </div>
+          <button type="button" onClick={() => setEditing(true)} className="mt-6 min-h-[44px] text-sm font-medium text-slate-600 hover:underline dark:text-slate-400">
+            My details
+          </button>
+        </>
+      )}
     </main>
   );
 }
-
-export { choice as choiceClass, UserCheck, UserPlus };

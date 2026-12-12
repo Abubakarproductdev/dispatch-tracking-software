@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkScript, isSkipped, landOn, nextNode, visibleFields, applyAnswer } from '../calls/engine';
+import { checkScript, isSkipped, landOn, nextNode, textOf, visibleFields, applyAnswer } from '../calls/engine';
 import { NEW_CARRIER_SCRIPT } from '../calls/newCarrier';
 import { OLD_CARRIER_SCRIPT } from '../calls/oldCarrier';
 import { BROKER_SCRIPT } from '../calls/broker';
@@ -19,6 +19,17 @@ test('every question leads somewhere and every path can end', () => {
   assert.deepEqual(checkScript(BROKER_SCRIPT), []);
 });
 
+test('every question is short, so the call screen stays simple', () => {
+  for (const s of [NEW_CARRIER_SCRIPT, OLD_CARRIER_SCRIPT, BROKER_SCRIPT]) {
+    for (const n of Object.values(s.nodes)) {
+      const say = textOf(n.say, {}, { ...ctx, carrier: 'ABC', mc: '1', location: '', ask: 'I need $2,000 all in.' });
+      assert.ok(say.split(' ').length <= 30, `${n.id} is too long: ${say}`);
+      assert.ok(!/undefined|\[/.test(say.replace('[your fee]', '').replace('[your phone]', '')), `${n.id}: ${say}`);
+      assert.ok((n.fields?.length ?? 0) <= 7 && (n.answers?.length ?? 0) <= 7, `${n.id} asks too much at once`);
+    }
+  }
+});
+
 test('answers lead to their own next question', () => {
   const s = NEW_CARRIER_SCRIPT;
   assert.equal(nextNode(s, 'authority', 'own', {}, ctx), 'scope');
@@ -33,7 +44,7 @@ test('captured details are never asked twice', () => {
   const known = { companyName: 'ABC', dbaName: 'ABC', ownerName: 'Al', phone: '1', mcNumber: '1', dotNumber: '2', authorityResult: 'active', operatingType: 'owner_operator' };
   assert.equal(landOn(s, 'ob_company', known, ctx), 'ob_truck');
   assert.equal(isSkipped(s.nodes.scope, { operatingScope: 'intrastate' }, ctx), true);
-  assert.deepEqual(visibleFields(s.nodes.ob_contact, { email: 'x' }, { email: 'x' }).map((f) => f.key), ['commPreference', 'phone']);
+  assert.deepEqual(visibleFields(s.nodes.ob_contact, { email: 'x' }, { email: 'x' }).map((f) => f.key), ['phone', 'commPreference']);
   // A field being typed now stays on screen.
   assert.ok(visibleFields(s.nodes.ob_contact, { email: 'x' }, {}).some((f) => f.key === 'email'));
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { FieldLabel, inputClassName, preventEnterSubmit } from '@/components/ui/Controls';
+import { inputClassName, preventEnterSubmit } from '@/components/ui/Controls';
 import type { CallField } from '@/lib/calls/engine';
 import { fieldOptions } from '@/lib/calls/options';
 import type { CallData, CallValue } from '@/types/call';
@@ -23,7 +23,7 @@ export const chipClass = (on: boolean) =>
   }`;
 
 /** One detail to fill in during the call. */
-export function CallFieldInput({ field, data, onChange }: { field: CallField; data: CallData; onChange: (value: CallValue) => void }) {
+export function CallFieldInput({ field, data, hideLabel, onChange }: { field: CallField; data: CallData; hideLabel?: boolean; onChange: (value: CallValue) => void }) {
   const id = `call-${field.key}`;
   const raw = data[field.key];
   const text = typeof raw === 'string' ? raw : '';
@@ -31,18 +31,20 @@ export function CallFieldInput({ field, data, onChange }: { field: CallField; da
   const label = field.unit ? `${field.label} (${field.unit})` : field.label;
 
   if (field.type === 'choice' || field.type === 'multi') {
+    const options = fieldOptions(field, data);
+    const yesNo = options.length === 2;
     return (
-      <div className="sm:col-span-2" role="group" aria-label={field.label}>
-        <FieldLabel label={label} hint={field.hint} />
-        <div className="flex flex-wrap gap-2">
-          {fieldOptions(field, data).map((o) => {
+      <div role="group" aria-label={field.label} className={`sm:col-span-2 ${yesNo && !hideLabel ? 'flex items-center justify-between gap-3' : ''}`}>
+        {!hideLabel && <span className={`block text-sm font-medium ${yesNo ? '' : 'mb-1.5'}`}>{label}</span>}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {options.map((o) => {
             const on = field.type === 'multi' ? many.includes(o.value) : text === o.value;
             return (
               <button
                 key={o.value}
                 type="button"
                 aria-pressed={on}
-                className={chipClass(on)}
+                className={`${chipClass(on)} min-h-[44px]`}
                 onClick={() => onChange(field.type === 'multi' ? (on ? many.filter((v) => v !== o.value) : [...many, o.value]) : on ? '' : o.value)}
               >
                 {o.label}
@@ -53,25 +55,16 @@ export function CallFieldInput({ field, data, onChange }: { field: CallField; da
       </div>
     );
   }
-  if (field.type === 'textarea') {
-    return (
-      <div className="sm:col-span-2">
-        <FieldLabel label={label} htmlFor={id} hint={field.hint} />
-        <textarea id={id} rows={3} value={text} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} className={inputClassName} />
-      </div>
-    );
-  }
   const datetime = field.type === 'datetime';
   return (
-    <div>
-      <FieldLabel label={label} htmlFor={id} hint={field.hint ?? (datetime ? 'your local time' : undefined)} />
+    <div className={hideLabel ? 'sm:col-span-2' : undefined}>
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1.5 block text-sm font-medium'}>{label}</label>
       <input
         id={id}
         type={datetime ? 'datetime-local' : field.type}
         step={field.type === 'number' ? 'any' : undefined}
         inputMode={field.type === 'number' ? 'decimal' : undefined}
         value={datetime ? toLocalInput(text) : text}
-        placeholder={field.placeholder}
         onChange={(e) => onChange(datetime ? fromLocalInput(e.target.value) : e.target.value)}
         onKeyDown={preventEnterSubmit}
         className={inputClassName}

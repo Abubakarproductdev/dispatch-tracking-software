@@ -12,10 +12,8 @@ type Text = string | ((d: CallData, ctx: ScriptContext) => string);
 export interface CallField {
   key: string;
   label: string;
-  type: 'text' | 'number' | 'tel' | 'email' | 'date' | 'time' | 'datetime' | 'textarea' | 'choice' | 'multi';
+  type: 'text' | 'number' | 'tel' | 'email' | 'date' | 'time' | 'datetime' | 'choice' | 'multi';
   options?: { value: string; label: string }[];
-  placeholder?: string;
-  hint?: string;
   unit?: string;
   showIf?: (d: CallData) => boolean;
 }
@@ -23,27 +21,22 @@ export interface CallField {
 export interface CallAnswer {
   id: string;
   label: string;
-  /** What to say back. */
-  reply?: Text;
+  /** With `stay`: the same question in other words. */
+  reply?: string;
   /** Where to go next. Left out = the question's own `next`. */
   next?: string | ((d: CallData) => string);
   /** Details this answer fills in. */
   set?: CallData;
-  /** Stay on the question (e.g. after explaining a word). */
+  /** Stay on the question and show `reply` instead of it. */
   stay?: boolean;
 }
 
 export interface ScriptNode {
   id: string;
-  section: string;
+  /** Short name, for the list of what was said. */
   title: string;
+  /** The only words on the screen: one short question. */
   say: Text;
-  /** Why we ask. */
-  why?: string;
-  /** Simple words to use when they do not understand. */
-  explain?: string;
-  /** Tip for the dispatcher only (not read out). */
-  tip?: Text;
   answers?: CallAnswer[];
   fields?: CallField[];
   /** Where to go when no answer says otherwise. */
@@ -51,31 +44,21 @@ export interface ScriptNode {
   /** Hide details that were already given earlier, and skip the question when nothing is left to ask. */
   onlyMissing?: boolean;
   skipIf?: (d: CallData, ctx: ScriptContext) => boolean;
-  /** Special block under the question. */
-  panel?: 'documents' | 'rate' | 'recap' | 'miles' | 'load_so_far';
-  /** The call ends here, with this result suggested. */
+  /** Something to look at or tick for this question. */
+  panel?: 'documents' | 'rate' | 'recap' | 'miles' | 'fmcsa' | 'fee';
+  /** The call ends here, with this result. */
   end?: CallOutcome;
-}
-
-export interface Objection {
-  id: string;
-  label: string;
-  say: Text;
-  /** Optional jump after answering it. */
-  goTo?: { label: string; node: string }[];
 }
 
 export interface Script {
   start: string;
-  sections: string[];
   nodes: Record<string, ScriptNode>;
-  objections: Objection[];
 }
 
 export const OTHER_ANSWER = 'other';
 
-export function makeScript(start: string, sections: string[], nodes: ScriptNode[], objections: Objection[]): Script {
-  return { start, sections, nodes: Object.fromEntries(nodes.map((n) => [n.id, n])), objections };
+export function makeScript(start: string, nodes: ScriptNode[]): Script {
+  return { start, nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) };
 }
 
 export function textOf(text: Text | undefined, d: CallData, ctx: ScriptContext): string {
@@ -128,17 +111,12 @@ export function applyAnswer(script: Script, nodeId: string, answerId: string, d:
   return set ? { ...d, ...set } : d;
 }
 
-/** How far along the call is, by section (for the progress line). */
-export function sectionIndex(script: Script, nodeId: string): number {
-  return Math.max(0, script.sections.indexOf(script.nodes[nodeId]?.section ?? ''));
-}
-
 /** A readable list of what was asked and answered. */
 export function callSummary(script: Script, path: CallStep[]): string[] {
   return path.flatMap((s) => {
     const node = script.nodes[s.nodeId];
     if (!node) return [];
-    const answer = s.answerId === OTHER_ANSWER ? `Said: “${s.text}”` : (node.answers?.find((a) => a.id === s.answerId)?.label ?? '');
+    const answer = s.answerId === OTHER_ANSWER ? (s.text ? `Said: “${s.text}”` : 'Other') : (node.answers?.find((a) => a.id === s.answerId)?.label ?? '');
     return answer ? [`${node.title}${node.title.endsWith('?') ? '' : ':'} ${answer}`] : [];
   });
 }
@@ -155,12 +133,10 @@ export function checkScript(script: Script): string[] {
     return out;
   };
   for (const n of Object.values(script.nodes)) {
-    if (!script.sections.includes(n.section)) problems.push(`${n.id} has an unknown section "${n.section}"`);
     for (const t of targets(n)) if (!script.nodes[t]) problems.push(`${n.id} points to missing "${t}"`);
     if (!n.end && !n.next && !n.answers?.length) problems.push(`${n.id} is a dead end`);
     if ((n.onlyMissing || n.skipIf) && !n.next) problems.push(`${n.id} can be skipped but has no next`);
   }
-  for (const o of script.objections) for (const g of o.goTo ?? []) if (!script.nodes[g.node]) problems.push(`objection ${o.id} points to missing "${g.node}"`);
   // Every question must be able to reach an ending.
   const ends = new Set(Object.values(script.nodes).filter((n) => n.end).map((n) => n.id));
   for (let changed = true; changed; ) {
