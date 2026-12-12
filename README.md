@@ -34,7 +34,13 @@ npm run build
 
 ## Deploying to Vercel
 
-This is a 100% front-end Next.js (App Router) application with zero backend dependencies or required environment variables. Push this repository to GitHub/GitLab/Bitbucket and import it into Vercel (framework preset: **Next.js**), or deploy directly with the Vercel CLI (`vercel`).
+Vercel cannot keep files in the app's folder, so the online version needs a database and a password:
+
+1. In the Vercel project, open **Storage** and add a **Neon** (Postgres) database. This sets `DATABASE_URL`.
+2. Open **Settings → Environment Variables** and add `APP_PASSWORD` with a long password.
+3. Redeploy. The browser asks for the password; any user name works.
+
+The tables are made on first use. Vercel does not accept uploads over about 4.5 MB.
 
 ## How to Change Carrier Target Rates
 

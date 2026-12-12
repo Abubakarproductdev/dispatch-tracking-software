@@ -3,12 +3,14 @@
  *
  * Everything is saved in ONE file: `.data/db.json` in the project folder
  * (change the folder with the DISPATCH_DATA_DIR environment variable).
+ * When an online database is connected (see onlineDb.ts), the same data is kept there instead.
  * Every create, update and delete also adds a line to the activity log,
  * so you can always see what changed, when, and why.
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { changeOnline, readOnline, usesOnlineDb } from './onlineDb';
 
 /** The kinds of records the app keeps. Each later plan step fills one of these in. */
 export const COLLECTIONS = [
@@ -95,6 +97,7 @@ function emptyDatabase(): Database {
 }
 
 async function readDatabase(): Promise<Database> {
+  if (usesOnlineDb()) return complete(await readOnline());
   let raw: string;
   try {
     raw = await fs.readFile(getDbFile(), 'utf8');
@@ -113,7 +116,12 @@ async function readDatabase(): Promise<Database> {
     );
   }
 
-  // Add any collection that was introduced after the file was first created.
+  return complete(parsed);
+}
+
+/** Adds any collection that was introduced after the data was first saved. */
+function complete(saved: unknown): Database {
+  const parsed = (saved ?? {}) as Partial<Database>;
   const db = emptyDatabase();
   for (const name of COLLECTIONS) {
     db.records[name] = parsed.records?.[name] ?? [];
@@ -152,6 +160,12 @@ let queue: Promise<unknown> = Promise.resolve();
 
 function change<T>(work: (db: Database) => T): Promise<T> {
   const run = async () => {
+    if (usesOnlineDb()) {
+      return changeOnline((saved) => {
+        const data = complete(saved);
+        return { result: work(data), data };
+      });
+    }
     const db = await readDatabase();
     const result = work(db);
     await writeDatabase(db);
