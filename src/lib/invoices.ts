@@ -109,6 +109,8 @@ export function sendBlockers(inv: Pick<InvoiceFields, 'invoiceNumber' | 'lines' 
   ];
   if (inv.lines.some((l) => l.kind === 'lumper')) need.push(['lumper_receipt', 'Lumper receipt']);
   for (const [type, label] of need) {
+    // The signed copy is the rate confirmation.
+    if (type === 'rate_confirmation' && isUsable(docState(loadDocs, 'rate_confirmation_signed'))) continue;
     const st = docState(loadDocs, type);
     if (!isUsable(st)) out.push(`${label}${st === 'needs_replacement' ? ' needs replacement' : ' not uploaded'}`);
   }

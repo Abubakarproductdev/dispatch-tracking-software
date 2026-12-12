@@ -30,7 +30,7 @@ export interface LoadContext {
   /** This load's invoice (Step 13). */
   invoice?: { state: 'draft' | 'sent' | 'partly_paid' | 'short_paid' | 'paid'; dueDate: string | null } | null;
   /** This load's uploaded documents (type + status). */
-  docs?: { type: string; status: 'missing' | 'received' | 'checked' | 'needs_replacement' }[];
+  docs?: { type: string; status: 'missing' | 'requested' | 'received' | 'checked' | 'needs_replacement' }[];
   /** Titles of open problems that stop the load moving on (critical, or e.g. receiver refused). */
   blockingProblems?: string[];
 }
@@ -89,6 +89,14 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
     { id: 'rc.matches', label: 'Every RC item checked and matching', kind: 'auto', isDone: (x) => rcState(x.load).state === 'ok', fixHint: 'Mark each item in “Rate confirmation check” below.' },
     { id: 'rc.available', label: 'Broker confirmed the load is still available', kind: 'tick' },
     { id: 'rc.signed', label: 'RC signed by someone allowed to sign', kind: 'tick' },
+    { id: 'rc.sent_back', label: 'Signed RC sent back to the broker', kind: 'tick' },
+    {
+      id: 'rc.stored',
+      label: 'Signed RC saved in Documents',
+      kind: 'auto',
+      isDone: (x) => isUsable(docState((x.docs ?? []) as { type: DocType; status: DocState }[], 'rate_confirmation_signed')),
+      fixHint: 'Upload it under Documents as “Rate confirmation, signed copy”.',
+    },
   ],
   booked: [
     { id: 'booked.driver', label: 'Driver assigned', kind: 'auto', isDone: (x) => Boolean(x.load.driverId), fixHint: 'Pick the driver in “Carrier, truck & driver” below.' },
@@ -126,7 +134,7 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
       label: 'Signed POD received and readable',
       kind: 'auto',
       isDone: (x) => isUsable(docState((x.docs ?? []) as { type: DocType; status: DocState }[], 'pod')),
-      fixHint: 'Upload the POD in “Documents for this load” below (POD pending until then). If it is unreadable, set it to “Needs replacement” and ask for a clear copy.',
+      fixHint: 'Upload the POD here or under Documents (POD pending until then). If it is unreadable, set it to “Needs replacement” and ask for a clear copy.',
     },
     { id: 'delivered.exceptions', label: 'Any shortage or damage written on the POD and reported (or none)', kind: 'tick' },
     { id: 'delivered.invoice', label: 'Invoice sent with RC + BOL + POD (+ lumper receipt)', kind: 'auto', isDone: (x) => Boolean(x.invoice && x.invoice.state !== 'draft'), fixHint: 'Make and send it in “Invoice” below.' },

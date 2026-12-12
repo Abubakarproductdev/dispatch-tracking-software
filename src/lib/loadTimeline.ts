@@ -2,14 +2,16 @@
  * Turns the change log and the notes of a load into one readable timeline.
  */
 import type { ActivityEntry } from '@/lib/db';
-import type { CheckMark, LoadStage, TimelineNote } from '@/types/loadRecord';
+import type { CheckMark, LoadStage, TaskMark, TimelineNote } from '@/types/loadRecord';
 import { stageLabel } from '@/lib/loads';
 import { checkLabel } from '@/lib/loadStages';
+import { TASK_STATUS_LABELS, taskName } from '@/lib/loadWorkflow';
 
 export interface TimelineItem {
   id: string;
   at: string;
-  kind: 'call' | 'note' | 'change';
+  kind: TimelineNote['kind'] | 'change';
+  with?: TimelineNote['with'];
   by: string;
   title: string;
   lines: string[];
@@ -39,6 +41,21 @@ function describeChange(field: string, from: unknown, to: unknown): string[] {
     for (const id of Object.keys(before)) if (!after[id]) lines.push(`Unticked: ${checkLabel(id)}`);
     return lines;
   }
+  if (field === 'tasks') {
+    const before = (from ?? {}) as Record<string, TaskMark>;
+    const after = (to ?? {}) as Record<string, TaskMark>;
+    return Object.keys(after).flatMap((id) => {
+      const a = before[id];
+      const b = after[id];
+      const lines: string[] = [];
+      if ((a?.status ?? null) !== b.status) lines.push(`${taskName(id)}: ${b.status ? TASK_STATUS_LABELS[b.status] : 'open again'}`);
+      if ((a?.person ?? '') !== b.person) lines.push(`${taskName(id)}: done by ${b.person || 'the usual person'}`);
+      if ((a?.dueAt ?? null) !== b.dueAt) lines.push(`${taskName(id)}: reminder ${b.dueAt ? 'set' : 'cleared'}`);
+      if ((a?.notes ?? '') !== b.notes) lines.push(`${taskName(id)}: note “${b.notes || 'removed'}”`);
+      return lines;
+    });
+  }
+  if (field === 'hos') return ['Driver’s hours written down'];
   if (field === 'call') return ['Call details updated from the Call Desk'];
   if (field === 'carrierApproval') return ['Carrier OK recorded'];
   if (field === 'rcCheck') return ['Rate confirmation check updated'];
@@ -57,8 +74,9 @@ export function buildTimeline(
     at: n.at,
     kind: n.kind,
     by: n.by,
-    title: n.kind === 'call' ? 'Call' : 'Note',
-    lines: [n.text],
+    with: n.with,
+    title: `${n.kind === 'call' ? 'Call' : n.kind === 'message' ? 'Message' : 'Note'}${n.with && n.with !== 'other' ? ` with ${n.with}` : ''}`,
+    lines: [...(n.taskId ? [`About: ${taskName(n.taskId)}`] : []), n.text],
     reason: null,
   }));
 

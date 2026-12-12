@@ -68,7 +68,7 @@ export function BrokersPage() {
         action={<PrimaryButton onClick={() => editor.startNew()}>Add broker</PrimaryButton>}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
         <RecordListPanel
           label="Broker list"
           items={items}

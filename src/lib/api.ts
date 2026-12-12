@@ -2,6 +2,10 @@
  * Browser-side helpers for talking to the Dispatch Desk API.
  * Pages use these instead of calling fetch() directly.
  */
+import { todayLocal } from '@/lib/carrierReadiness';
+import type { FinishResult, StartCall } from '@/lib/calls/server';
+import type { CallFields, CallRecord } from '@/types/call';
+import type { LatLon, PlanRequest, PlanResponse, PointWeather, RoadsResponse } from '@/types/route';
 import type { ActivityEntry, CollectionName, DbRecord, RecordFields } from '@/lib/db';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -77,3 +81,27 @@ export async function saveCallToLoads(draft: unknown) {
     truckLabel: string;
   }>('/api/loads/from-call-desk', { method: 'POST', body: JSON.stringify({ draft }) });
 }
+
+// --- Calls -----------------------------------------------------------------
+
+export const startCall = (input: StartCall) =>
+  request<{ call: CallRecord }>('/api/calls', { method: 'POST', body: JSON.stringify(input) }).then((r) => r.call);
+
+export const autosaveCall = (id: string, fields: Partial<CallFields>) =>
+  request<{ call: CallRecord }>(`/api/calls/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ fields }) }).then((r) => r.call);
+
+export const finishCall = (id: string, fields: Partial<CallFields>) =>
+  request<FinishResult>(`/api/calls/${encodeURIComponent(id)}/finish`, { method: 'POST', body: JSON.stringify({ fields, today: todayLocal() }) });
+
+// --- Route map --------------------------------------------------------------
+
+const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+
+/** Which map services have a key. The keys themselves never come to the browser. */
+export const fetchRouteStatus = () => request<{ truckRouting: boolean; states: string[] }>('/api/route/status');
+export const planRoute = (body: PlanRequest) => request<PlanResponse>('/api/route/plan', post(body));
+export const fetchRouteWeather = async (points: { lat: number; lon: number; at: number }[]) =>
+  (await request<{ weather: (PointWeather | null)[] }>('/api/route/weather', post({ points }))).weather;
+export const fetchRoads = (body: { line: LatLon[]; states: string[]; isRoute: boolean }) => request<RoadsResponse>('/api/route/roads', post(body));
+export const fetchTruckStopsNear = async ([lat, lon]: LatLon) =>
+  (await request<{ stops: { name: string; address: string; miles: number; at: LatLon }[] }>(`/api/route/plan?lat=${lat}&lon=${lon}`)).stops;

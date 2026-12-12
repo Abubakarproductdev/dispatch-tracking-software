@@ -26,8 +26,12 @@ export async function checkLoadUpdate(
 ): Promise<{ title: string; reasons: string[] } | null> {
   const current = withLoadDefaults((await getRecord('loads', id)) as LoadRecord);
 
-  // A paid load is closed: no silent edits. The only allowed change is reopening it, with a reason.
-  if (current.stage === 'paid') {
+  // Task ticks, notes and calls can still be written down after payment (for example billing your
+  // own dispatch fee). They change nothing about the load itself.
+  const onlyNotes = Object.keys(fields).length > 0 && Object.keys(fields).every((k) => k === 'tasks' || k === 'timeline');
+
+  // A paid load is closed: no silent edits. The only other allowed change is reopening it, with a reason.
+  if (current.stage === 'paid' && !onlyNotes) {
     const reopening = typeof fields.stage === 'string' && fields.stage !== 'paid';
     if (!reopening) return { title: 'This load is paid and closed', reasons: ['Reopen it first (Change stage, with a reason)'] };
     if (!reason?.trim()) return { title: 'Cannot reopen without a reason', reasons: ['Write why the load is being reopened'] };

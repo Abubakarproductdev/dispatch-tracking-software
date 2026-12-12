@@ -21,8 +21,8 @@ export interface SaveFromCallDeskResult {
   truckLabel: string;
 }
 
-export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCallDeskResult> {
-  // 1. Broker: match by MC (or name), otherwise create it.
+/** Broker: match by MC (or name), otherwise create it. */
+export async function findOrCreateBroker(draft: LoadDraft): Promise<SaveFromCallDeskResult['broker']> {
   let broker: SaveFromCallDeskResult['broker'] = null;
   if (draft.broker.companyName.trim() || draft.broker.mcNumber.trim()) {
     const brokers = (await listRecords('brokers')).map((b) => ({ ...withBrokerDefaults(b as Broker), id: b.id }));
@@ -34,6 +34,12 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
       broker = { id: created.id, name: draft.broker.companyName.trim(), created: true };
     }
   }
+  return broker;
+}
+
+export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCallDeskResult> {
+  // 1. Broker
+  const broker = await findOrCreateBroker(draft);
 
   // 2. Truck → carrier (only trucks saved on the Drivers & Trucks page have a carrier link).
   const trucks = (await listRecords('trucks')) as Truck[];
@@ -72,7 +78,7 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
     // driver, carrier OK, RC check, and a truck picked there) is kept. If the call changed a
     // key term, the carrier OK and RC check stop counting until they are done again.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { stage, checks, timeline, stageBeforeException, driverId, carrierApproval, rcCheck, driverSheet, tracking, ...fromCall } = fields;
+    const { stage, checks, timeline, stageBeforeException, driverId, carrierApproval, rcCheck, driverSheet, tracking, tasks, hos, ...fromCall } = fields;
     const keepAssignment = Boolean(existing.truckId);
     const update = keepAssignment
       ? { ...fromCall, truckId: existing.truckId, truckLabel: existing.truckLabel, carrierId: existing.carrierId, carrierName: existing.carrierName }

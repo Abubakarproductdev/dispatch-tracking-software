@@ -98,9 +98,6 @@ export function HeaderBar({
               <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white">
                 LoadCall Desk
               </h1>
-              <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 sm:inline-block dark:bg-slate-800 dark:text-slate-300">
-                Front-End Only
-              </span>
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               {clockText && <span>{clockText}</span>}

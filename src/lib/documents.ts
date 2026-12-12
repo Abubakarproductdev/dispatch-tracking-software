@@ -13,8 +13,13 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
   hazmat_permit: 'Hazmat permit',
   liquor_permit: 'Liquor permit',
   permit: 'Permit',
+  dispatch_agreement: 'Carrier–dispatch agreement',
+  boc3: 'BOC-3 (process agent filing)',
+  dot_registration: 'USDOT registration',
+  drivers_license: 'Driver’s license (only if really needed)',
   carrier_packet: 'Carrier packet',
   rate_confirmation: 'Rate confirmation (RC)',
+  rate_confirmation_signed: 'Rate confirmation, signed copy',
   driver_sheet: 'Driver dispatch sheet',
   bol: 'Bill of lading (BOL)',
   pod: 'Proof of delivery (POD)',
@@ -26,15 +31,16 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
 
 /** Which types make sense for each owner (shown in the upload list). */
 export const DOC_TYPES_FOR: Record<DocOwnerType, DocType[]> = {
-  carrier: ['mc_certificate', 'coi', 'w9', 'voided_check', 'noa', 'hazmat_permit', 'liquor_permit', 'permit', 'other'],
+  carrier: ['mc_certificate', 'coi', 'w9', 'voided_check', 'noa', 'hazmat_permit', 'liquor_permit', 'dispatch_agreement', 'boc3', 'dot_registration', 'drivers_license', 'permit', 'other'],
   broker: ['carrier_packet', 'other'],
-  driver: ['permit', 'other'],
+  driver: ['drivers_license', 'permit', 'other'],
   truck: ['permit', 'photo', 'other'],
-  load: ['rate_confirmation', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'invoice', 'photo', 'other'],
+  load: ['rate_confirmation', 'rate_confirmation_signed', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'invoice', 'photo', 'other'],
 };
 
 export const DOC_STATUS_LABELS: Record<DocumentStatus, string> = {
   missing: 'Missing',
+  requested: 'Requested',
   received: 'Received',
   checked: 'Checked',
   needs_replacement: 'Needs replacement',

@@ -6,6 +6,7 @@ import { buildDashboard, weekRange } from '../dashboard';
 import { emptyCarrierFields } from '../carrierReadiness';
 import { newProblem } from '../problems';
 import type { LoadRecord, LoadStage } from '@/types/loadRecord';
+import type { CallRecord } from '@/types/call';
 import type { Invoice } from '@/types/invoice';
 
 const NOW = Date.parse('2026-12-14T15:00:00Z'); // 9:00 AM in Chicago
@@ -59,4 +60,18 @@ test('Step 14: the dashboard lists today’s work and simple numbers', () => {
   assert.deepEqual(d.expiring.map((i) => i.detail), ['expires in 6 days']);
   // This week: booked or later, not cancelled: B1, B2, T1, D1 = 4 loads × $2,000; 4,000 loaded miles.
   assert.deepEqual(d.numbers, { loadsThisWeek: 4, grossRevenue: 8000, avgRatePerMile: 2, milesCounted: 4000, owed: 1000 });
+});
+
+test('late steps and promised call-backs are on the dashboard', () => {
+  const data = { problems: [], invoices: [], documents: [], carriers: [], drivers: [] };
+  // Pickup was at 10:00 in Chicago; it is 11 hours later and the driver never arrived.
+  const late = { ...load('B1', 'going_to_pickup') };
+  const at = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+  const call = (id: string, followUpAt: string) => ({ id, kind: 'broker', status: 'done', title: id, followUpAt, followUpDone: false }) as unknown as CallRecord;
+  const d = buildDashboard({ ...data, loads: [late], calls: [call('old', at(-1)), call('today', at(3)), call('next week', at(100))] }, NOW, TODAY);
+  assert.deepEqual(d.callBacks.map((c) => [c.title, Boolean(c.urgent)]), [['old', true], ['today', false]]);
+  const tonight = buildDashboard({ ...data, loads: [late] }, NOW + 11 * 3_600_000, TODAY);
+  assert.equal(tonight.lateTasks.length, 1);
+  assert.match(tonight.lateTasks[0].title, /^Load B1: /);
+  assert.deepEqual(buildDashboard({ ...data, loads: [load('P', 'paid')] }, NOW + 11 * 3_600_000, TODAY).lateTasks, []);
 });

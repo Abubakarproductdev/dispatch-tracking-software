@@ -12,7 +12,7 @@ import type { DocOwnerType, DocType, DocumentRecord } from '@/types/document';
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950';
 const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500';
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-export const DOC_STATUS_TONE: Record<DocumentStatus, 'green' | 'amber' | 'red' | 'slate'> = { checked: 'green', received: 'amber', needs_replacement: 'red', missing: 'slate' };
+export const DOC_STATUS_TONE: Record<DocumentStatus, 'green' | 'amber' | 'red' | 'slate'> = { checked: 'green', received: 'amber', needs_replacement: 'red', missing: 'slate', requested: 'amber' };
 
 /** Uploaded files for one carrier / driver / truck / broker / load, with upload and status. */
 export function DocumentsPanel({

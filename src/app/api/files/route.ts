@@ -1,10 +1,21 @@
-import { createRecord, getRecord, type CollectionName } from '@/lib/db';
+import { createRecord, getRecord, updateRecord, type CollectionName } from '@/lib/db';
 import { ALLOWED_FILE_TYPES, DOC_TYPE_LABELS, MAX_FILE_BYTES } from '@/lib/documents';
 import { saveFile } from '@/lib/fileStore';
 import { errorResponse, handleStorageError } from '@/lib/http';
+import { withCarrierDefaults } from '@/lib/carrierReadiness';
+import type { Carrier, CarrierDocumentType } from '@/types/carrier';
 import type { DocOwnerType, DocType, DocumentFields } from '@/types/document';
 
 const OWNER_COLLECTION: Record<DocOwnerType, CollectionName> = { carrier: 'carriers', driver: 'drivers', truck: 'trucks', broker: 'brokers', load: 'loads' };
+
+/** A new file moves the carrier's document list from Missing/Requested to Received (a person still has to check it). */
+async function markCarrierDocumentReceived(carrierId: string, type: DocType, expiresOn: string | null, by: string) {
+  const carrier = withCarrierDefaults((await getRecord('carriers', carrierId)) as Carrier);
+  const doc = carrier.documents[type as CarrierDocumentType];
+  if (!doc) return;
+  const documents = { ...carrier.documents, [type]: { ...doc, status: 'received', expiresOn: expiresOn ?? (doc.status === 'needs_replacement' ? null : doc.expiresOn) } };
+  await updateRecord('carriers', carrierId, { documents }, `File received (by ${by})`);
+}
 
 /**
  * POST /api/files (multipart form): file, ownerType, ownerId, type, note?, expiresOn?, uploadedBy
@@ -51,6 +62,7 @@ export async function POST(request: Request) {
       note: String(form.get('note') ?? '').slice(0, 500),
     };
     const record = await createRecord('documents', { ...fields, title: `${DOC_TYPE_LABELS[type]}: ${fields.fileName}` }, `File uploaded: ${DOC_TYPE_LABELS[type]} (by ${uploadedBy})`);
+    if (ownerType === 'carrier') await markCarrierDocumentReceived(ownerId, type, fields.expiresOn, uploadedBy);
     return Response.json({ record }, { status: 201 });
   } catch (error) {
     return handleStorageError(error);

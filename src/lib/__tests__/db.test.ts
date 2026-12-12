@@ -97,3 +97,14 @@ test('a damaged data file is never overwritten', async () => {
   assert.equal(await fs.readFile(file, 'utf8'), '{ broken');
   await fs.writeFile(file, good, 'utf8');
 });
+
+test('many saves and reads at the same time: no save fails or gets lost', async () => {
+  const before = (await listRecords('carriers')).length;
+  const work: Promise<unknown>[] = [];
+  for (let i = 0; i < 40; i++) {
+    work.push(createRecord('carriers', { companyName: `Busy ${i}` }));
+    for (let k = 0; k < 5; k++) work.push(listRecords('carriers'));
+  }
+  await Promise.all(work);
+  assert.equal((await listRecords('carriers')).length, before + 40);
+});

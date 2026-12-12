@@ -75,6 +75,7 @@ test('ready to send only with RC + BOL + POD (+ lumper receipt when there is a l
   assert.deepEqual(sendBlockers(inv, [...docs]), ['POD (signed, readable) needs replacement']);
   const ok = [...docs.slice(0, 2), { type: 'pod', status: 'checked' } as const];
   assert.deepEqual(sendBlockers(inv, ok), []);
+  assert.deepEqual(sendBlockers(inv, [{ type: 'rate_confirmation_signed', status: 'received' }, ...ok.slice(1)]), [], 'the signed copy counts');
   assert.deepEqual(sendBlockers(invoice({ lines: [...inv.lines, { id: 'l', kind: 'lumper', description: 'Lumper', amount: 200, problemId: null }] }), ok), ['Lumper receipt not uploaded']);
 });
 
@@ -115,6 +116,8 @@ test('acceptance 37 and billing stages: invoiced/paid must match the invoice; a 
   assert.equal(await checkLoadUpdate(load.id, { stage: 'paid' }), null);
   await updateRecord('loads', load.id, { stage: 'paid' });
   assert.equal((await checkLoadUpdate(load.id, { brokerLoadNumber: 'CHANGED' }))?.title, 'This load is paid and closed');
+  assert.equal(await checkLoadUpdate(load.id, { tasks: {} }), null, 'your own dispatch fee can still be ticked');
+  assert.equal((await checkLoadUpdate(load.id, { tasks: {}, call: {} }))?.title, 'This load is paid and closed');
   assert.equal((await checkLoadUpdate(load.id, { stage: 'invoiced' }))?.title, 'Cannot reopen without a reason');
   assert.equal(await checkLoadUpdate(load.id, { stage: 'invoiced' }, 'Broker clawed back $200'), null);
 });

@@ -13,10 +13,16 @@ export type DocType =
   | 'hazmat_permit'
   | 'liquor_permit'
   | 'permit'
+  | 'dispatch_agreement'
+  | 'boc3'
+  | 'dot_registration'
+  // Driver or carrier: only when a broker or insurer really asks for it
+  | 'drivers_license'
   // Broker
   | 'carrier_packet'
   // Load
   | 'rate_confirmation'
+  | 'rate_confirmation_signed'
   | 'driver_sheet'
   | 'bol'
   | 'pod'

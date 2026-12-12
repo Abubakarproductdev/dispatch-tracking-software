@@ -20,6 +20,7 @@ export const COLLECTIONS = [
   'problems',
   'invoices',
   'documents',
+  'calls',
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];
@@ -127,7 +128,23 @@ async function writeDatabase(db: Database): Promise<void> {
   // Write to a temporary file first, then swap it in, so a crash never leaves half a file.
   const tempFile = `${file}.tmp`;
   await fs.writeFile(tempFile, JSON.stringify(db, null, 2), 'utf8');
-  await fs.rename(tempFile, file);
+  await swapIn(tempFile, file);
+}
+
+/**
+ * Windows refuses the swap while anything (another request, a virus scanner) has the old file
+ * open for a moment. Wait and try again, for up to about 3 seconds, instead of losing the save.
+ */
+async function swapIn(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fs.rename(from, to);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (attempt >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(200, 10 * attempt)));
+    }
+  }
 }
 
 // Changes run one after another, never at the same time, so two saves cannot overwrite each other.
@@ -235,7 +252,9 @@ export function updateRecord(
   collection: CollectionName,
   id: string,
   fields: RecordFields,
-  reason?: string | null
+  reason?: string | null,
+  /** `quiet` is only for autosaving a call while it is going on: the finished call is what goes in the log. */
+  options: { quiet?: boolean } = {}
 ): Promise<DbRecord> {
   return change((db) => {
     const list = db.records[collection];
@@ -256,6 +275,7 @@ export function updateRecord(
       updatedAt: nowUtc(),
     };
     list[index] = after;
+    if (options.quiet) return after;
     logActivity(db, {
       action: 'updated',
       collection,

@@ -13,7 +13,7 @@ import type { DocumentRecord } from '@/types/document';
 import type { Invoice } from '@/types/invoice';
 import type { LoadRecord } from '@/types/loadRecord';
 
-const PACKAGE: DocumentRecord['type'][] = ['rate_confirmation', 'bol', 'pod', 'lumper_receipt'];
+const PACKAGE: DocumentRecord['type'][] = ['rate_confirmation', 'rate_confirmation_signed', 'bol', 'pod', 'lumper_receipt'];
 
 /** Printable invoice + the list of documents that go with it (/invoices/[id]). */
 export function InvoicePrint({ id }: { id: string }) {
@@ -35,7 +35,9 @@ export function InvoicePrint({ id }: { id: string }) {
   if (error) return <main className="flex-1 p-6 text-sm text-red-700">{error}</main>;
   if (!data) return <main className="flex-1 p-6 text-sm text-slate-500">Loading invoice…</main>;
   const { invoice: inv, load, docs } = data;
-  const attach = docs.filter((d) => PACKAGE.includes(d.type) || d.type === (inv.payTo.kind === 'factoring' ? 'noa' : 'voided_check'));
+  const hasSigned = docs.some((d) => d.type === 'rate_confirmation_signed');
+  // Send the signed rate confirmation, not the unsigned one next to it.
+  const attach = docs.filter((d) => !(hasSigned && d.type === 'rate_confirmation')).filter((d) => PACKAGE.includes(d.type) || d.type === (inv.payTo.kind === 'factoring' ? 'noa' : 'voided_check'));
   const issued = inv.sentAt ?? inv.createdAt;
 
   return (

@@ -126,7 +126,7 @@ export function ProblemsPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
         <RecordListPanel
           label="Problems"
           items={items}

@@ -1,115 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, Circle, CircleAlert, Phone, Mail } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { EXCEPTION_STAGES, LOAD_STAGES, stageLabel } from '@/lib/loads';
-import { getChecklist, isExceptionStage, stageIndex, type LoadContext, type NextAction } from '@/lib/loadStages';
+import { isExceptionStage, stageIndex } from '@/lib/loadStages';
 import type { LoadRecord, LoadStage } from '@/types/loadRecord';
 import type { Driver, Truck } from '@/types/fleet';
 
 const buttonClass =
   'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50';
-
-export function NextActionBox({ next, stage }: { next: NextAction; stage: LoadStage }) {
-  const done = next.canMoveTo !== null || stage === 'paid';
-  return (
-    <section
-      aria-label="Next action"
-      className={`rounded-xl border-2 p-4 sm:p-5 ${
-        stage === 'problem'
-          ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40'
-          : done
-            ? 'border-green-300 bg-green-50 dark:border-green-800 dark:bg-green-950/40'
-            : 'border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40'
-      }`}
-    >
-      <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Next action</p>
-      <p className="mt-1 text-lg font-semibold leading-snug">{next.text}</p>
-      {next.missing.length > 0 && (
-        <div className="mt-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Still missing ({next.missing.length})</p>
-          <ul className="mt-1 list-disc pl-5 text-sm">
-            {next.missing.map((m) => (
-              <li key={m.id}>{m.label}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function StageChecklist({
-  ctx,
-  next,
-  yourName,
-  busy,
-  onToggle,
-  onMove,
-}: {
-  ctx: LoadContext;
-  next: NextAction;
-  yourName: string;
-  busy: boolean;
-  onToggle: (id: string, on: boolean) => void;
-  onMove: (to: LoadStage) => void;
-}) {
-  const stage = ctx.load.stage;
-  if (isExceptionStage(stage)) return null;
-  const items = getChecklist(ctx);
-  return (
-    <SectionCard title={`Checklist: ${stageLabel(stage)}`} subtitle="Grey items fill in by themselves when the details are entered. Tick the others when done.">
-      <ul className="flex flex-col gap-2">
-        {items.map((item) => {
-          const mark = ctx.load.checks[item.id];
-          return (
-            <li key={item.id} className="flex items-start gap-2 text-sm">
-              {item.kind === 'auto' ? (
-                <>
-                  {item.done ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" />
-                  ) : (
-                    <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-                  )}
-                  <span>
-                    {item.label} <span className="sr-only">{item.done ? '(done)' : '(missing)'}</span>
-                    {!item.done && item.fixHint && <span className="block text-xs text-slate-500 dark:text-slate-400">{item.fixHint}</span>}
-                  </span>
-                </>
-              ) : (
-                <label className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-4 w-4"
-                    checked={item.done}
-                    disabled={busy || !yourName.trim()}
-                    onChange={(e) => onToggle(item.id, e.target.checked)}
-                  />
-                  <span>
-                    {item.label}
-                    {mark && (
-                      <span className="block text-xs text-slate-500 dark:text-slate-400">
-                        Ticked by {mark.by} · {new Date(mark.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {!yourName.trim() && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">Enter your name at the top to tick items (it is saved with each tick).</p>}
-      {next.canMoveTo && (
-        <button type="button" disabled={busy} onClick={() => onMove(next.canMoveTo as LoadStage)} className={`${buttonClass} mt-4 w-full bg-blue-700 text-white hover:bg-blue-800`}>
-          Move to “{stageLabel(next.canMoveTo)}”
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      )}
-    </SectionCard>
-  );
-}
 
 /** Go back a stage, or mark the load cancelled / rejected / TONU / problem. A reason is required. */
 export function ChangeStageCard({
@@ -176,6 +76,8 @@ export function AssignmentCard({
   busy,
   onAssignTruck,
   onAssignDriver,
+  ownerName = '',
+  onAddOwner,
 }: {
   load: LoadRecord;
   trucks: Truck[];
@@ -184,6 +86,9 @@ export function AssignmentCard({
   busy: boolean;
   onAssignTruck: (truckId: string | null) => void;
   onAssignDriver: (driverId: string | null) => void;
+  /** Set when the owner drives the truck (owner-operator). */
+  ownerName?: string;
+  onAddOwner?: () => void;
 }) {
   const carrierDrivers = drivers.filter((d) => load.carrierId && d.carrierId === load.carrierId);
   const driver = drivers.find((d) => d.id === load.driverId);
@@ -229,6 +134,11 @@ export function AssignmentCard({
             <span className="mt-1 block text-xs text-slate-500">This carrier has no drivers yet. Add them on Drivers & Trucks.</span>
           )}
         </label>
+        {load.carrierId && carrierDrivers.length === 0 && ownerName && onAddOwner && (
+          <button type="button" disabled={busy} onClick={onAddOwner} className={`${buttonClass} border border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800`}>
+            The owner drives: add {ownerName} as the driver
+          </button>
+        )}
         {driver?.phone && (
           <a href={`tel:${driver.phone}`} className="inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:underline dark:text-blue-300">
             <Phone className="h-4 w-4" aria-hidden="true" /> Call {driver.name}: {driver.phone}
@@ -268,36 +178,5 @@ export function ContactsCard({ load }: { load: LoadRecord }) {
         ))}
       </ul>
     </SectionCard>
-  );
-}
-
-export function StageBar({ stage, stageBeforeException }: { stage: LoadStage; stageBeforeException: LoadStage | null }) {
-  const current = isExceptionStage(stage) ? stageIndex(stageBeforeException ?? 'found') : stageIndex(stage);
-  return (
-    <nav aria-label="Load stages" className="overflow-x-auto">
-      <ol className="flex min-w-max gap-1">
-        {LOAD_STAGES.map((s, i) => {
-          const state = i < current ? 'done' : i === current ? 'now' : 'later';
-          return (
-            <li
-              key={s.id}
-              aria-current={state === 'now' ? 'step' : undefined}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold ${
-                state === 'done'
-                  ? 'bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300'
-                  : state === 'now'
-                    ? isExceptionStage(stage)
-                      ? 'bg-red-600 text-white'
-                      : 'bg-blue-700 text-white'
-                    : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-              }`}
-            >
-              {state === 'done' ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Circle className="h-3.5 w-3.5" aria-hidden="true" />}
-              {i + 1}. {s.label}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
   );
 }

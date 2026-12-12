@@ -172,6 +172,10 @@ Each problem opens with a **ready-made step list** and a **sample message to the
 - [x] COIs and documents expiring soon
 - [x] Simple numbers: loads this week, gross revenue, average rate per mile
 
+### Call Desk scripts, route map and load steps
+- [x] See `PLAN_CALL_DESK_AND_LOADS.md`
+- [ ] Add the HERE key and check truck routes and tolls against real trips
+
 ### Step 15: Later (only after everything above works)
 - [ ] Login + user roles (owner, dispatcher, billing)
 - [ ] Real online database + deploy

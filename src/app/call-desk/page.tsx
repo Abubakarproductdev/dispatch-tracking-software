@@ -1,5 +1,5 @@
-import { LoadCallDeskApp } from '@/components/LoadCallDeskApp';
+import { CallDeskHome } from '@/components/calls/CallDeskHome';
 
-export default function CallDeskPage() {
-  return <LoadCallDeskApp />;
+export default function Page() {
+  return <CallDeskHome />;
 }

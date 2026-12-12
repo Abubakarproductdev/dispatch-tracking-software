@@ -186,7 +186,7 @@ export function DriversTrucksPage() {
               {importMessage}
             </p>
           )}
-          <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
             <RecordListPanel
               label="Truck list"
               items={truckItems}
@@ -213,7 +213,7 @@ export function DriversTrucksPage() {
           </div>
         </>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
           <RecordListPanel
             label="Driver list"
             items={driverItems}

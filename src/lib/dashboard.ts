@@ -2,12 +2,17 @@
  * Today's work: everything the dispatcher should look at, worked out from the saved records.
  * No file or network access here, so it is easy to test.
  */
+import type { Broker } from '@/types/broker';
+import type { CallRecord } from '@/types/call';
 import type { Carrier } from '@/types/carrier';
 import type { DocumentRecord } from '@/types/document';
 import type { Driver } from '@/types/fleet';
 import type { Invoice } from '@/types/invoice';
 import type { LoadRecord, LoadStage } from '@/types/loadRecord';
 import type { Problem } from '@/types/problem';
+import { withBrokerDefaults } from '@/lib/brokers';
+import { openFollowUps } from '@/lib/calls/outcomes';
+import { getWorkflow } from '@/lib/loadWorkflow';
 import { approvalState, rcState, stageIndex, zonedToUtc } from '@/lib/booking';
 import { DOCUMENT_LABELS, EXPIRING_DOCUMENTS, daysUntil } from '@/lib/carrierReadiness';
 import { DOC_TYPE_LABELS, docState, isUsable } from '@/lib/documents';
@@ -25,6 +30,8 @@ export interface DashItem {
 }
 
 export interface Dashboard {
+  callBacks: DashItem[];
+  lateTasks: DashItem[];
   waitingCarrierOk: DashItem[];
   rcToCheck: DashItem[];
   pickups: { within2: DashItem[]; within4: DashItem[]; within12: DashItem[] };
@@ -58,7 +65,7 @@ export function weekRange(today: string): { from: string; to: string } {
 }
 
 export function buildDashboard(
-  data: { loads: LoadRecord[]; problems: Problem[]; invoices: Invoice[]; documents: DocumentRecord[]; carriers: Carrier[]; drivers: Driver[] },
+  data: { loads: LoadRecord[]; problems: Problem[]; invoices: Invoice[]; documents: DocumentRecord[]; carriers: Carrier[]; drivers: Driver[]; calls?: CallRecord[]; brokers?: Broker[] },
   now: number,
   today: string
 ): Dashboard {
@@ -66,6 +73,30 @@ export function buildDashboard(
   const href = (l: LoadRecord) => `/loads/${l.id}`;
   const invoiceOf = (l: LoadRecord) => data.invoices.find((i) => i.loadId === l.id);
   const docsOf = (l: LoadRecord) => data.documents.filter((d) => d.ownerType === 'load' && d.ownerId === l.id);
+
+  const soonText = (at: number) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  // Calls promised for today or already late.
+  const callBacks = openFollowUps(data.calls ?? [])
+    .filter((c) => Date.parse(c.followUpAt!) - now < 12 * HOUR)
+    .map((c) => {
+      const at = Date.parse(c.followUpAt!);
+      return { id: c.id, title: c.title, detail: at <= now ? `was due ${soonText(at)}` : `at ${soonText(at)}`, href: c.kind === 'broker' ? '/call-desk/brokers' : '/call-desk/carriers', urgent: at <= now };
+    });
+
+  // Steps of a load that are past their time, or that someone marked as needing attention.
+  const lateTasks = live.flatMap((l) => {
+    const broker = data.brokers?.find((b) => b.id === l.brokerId);
+    const invoice = invoiceOf(l);
+    const sent = l.driverSheet?.versions.at(-1);
+    const sheet = !sent ? ('not_sent' as const) : l.driverSheet?.acknowledgedVersion === sent.version ? ('acknowledged' as const) : ('sent' as const);
+    const flow = getWorkflow({ load: l, broker: broker ? withBrokerDefaults(broker) : null, docs: docsOf(l), sheet, invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null, now });
+    const marked = flow.steps.flatMap((s) => s.tasks).filter((t) => !t.done && t.mark?.status === 'attention' && t.status !== 'delayed');
+    // Only what matters for where the load is now. Things missed earlier are listed on the load itself.
+    const tasks = [...flow.delayed, ...marked].filter((t) => t.step >= flow.current);
+    if (tasks.length === 0) return [];
+    return [{ id: l.id, title: `${loadName(l)}: ${tasks[0].name}`, detail: `${tasks[0].dueAt !== null ? `was due ${soonText(tasks[0].dueAt)}` : 'needs attention'}${tasks.length > 1 ? ` · and ${tasks.length - 1} more` : ''}`, href: href(l), urgent: true }];
+  });
 
   const waitingCarrierOk = live
     .filter((l) => {
@@ -152,7 +183,7 @@ export function buildDashboard(
   for (const c of data.carriers) {
     for (const t of EXPIRING_DOCUMENTS) {
       const doc = c.documents?.[t];
-      if (doc && doc.status !== 'missing' && soon(doc.expiresOn)) {
+      if (doc && doc.status !== 'missing' && doc.status !== 'requested' && soon(doc.expiresOn)) {
         expiring.push({ id: `${c.id}-${t}`, title: `${c.companyName}: ${DOCUMENT_LABELS[t]}`, detail: when(doc.expiresOn as string), href: '/carriers', urgent: daysUntil(doc.expiresOn as string, today) < 7 });
       }
     }
@@ -185,6 +216,8 @@ export function buildDashboard(
   const owed = data.invoices.filter((i) => invoiceState(i) !== 'draft').reduce((s, i) => s + Math.max(0, balance(i)), 0);
 
   return {
+    callBacks,
+    lateTasks,
     waitingCarrierOk,
     rcToCheck,
     pickups,

@@ -5,7 +5,7 @@
  * loading the list, picking a record, tracking unsaved changes, saving, deleting
  * and showing the recent change history.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchActivity, fetchRecords, removeRecord, saveChanges, saveNewRecord } from '@/lib/api';
 import type { ActivityEntry, CollectionName, DbRecord } from '@/lib/db';
 
@@ -88,6 +88,21 @@ export function useRecordEditor<F extends object, R extends DbRecord>(options: O
     setSavedForm(fields);
     clearMessages();
   }
+
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+
+  // A link like /carriers?id=… opens that record once the list is there.
+  const linkedIdUsed = useRef(false);
+  useEffect(() => {
+    if (!records || linkedIdUsed.current) return;
+    linkedIdUsed.current = true;
+    const id = new URLSearchParams(window.location.search).get('id');
+    const record = id ? records.find((r) => r.id === id) : undefined;
+    if (record) queueMicrotask(() => openRef.current(record));
+  }, [records]);
 
   /** Start a blank form. `preset` pre-fills some fields (e.g. the carrier). */
   function startNew(preset?: Partial<F>) {

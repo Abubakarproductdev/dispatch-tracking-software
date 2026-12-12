@@ -29,13 +29,51 @@ export interface CheckMark {
   at: string;
 }
 
-/** A call or note written on the load page. */
+/** A call, message or note written on the load page. */
 export interface TimelineNote {
   id: string;
   at: string;
   by: string;
-  kind: 'call' | 'note';
+  kind: 'call' | 'note' | 'message';
   text: string;
+  /** Who it was with. Missing on older notes. */
+  with?: 'broker' | 'driver' | 'carrier' | 'other';
+  /** The task it belongs to, when it was written there. */
+  taskId?: string;
+}
+
+export type TaskStatus =
+  | 'not_started'
+  | 'pending'
+  | 'in_progress'
+  | 'waiting_broker'
+  | 'waiting_driver'
+  | 'completed'
+  | 'delayed'
+  | 'attention'
+  | 'not_needed';
+
+/** What the dispatcher wrote on one task of the load. */
+export interface TaskMark {
+  /** null = let the app work it out. */
+  status: TaskStatus | null;
+  person: string;
+  notes: string;
+  /** Own reminder time (UTC), instead of the usual one. */
+  dueAt: string | null;
+  doneAt: string | null;
+  doneBy: string;
+}
+
+/** The driver's hours as read from the ELD. Never worked out from GPS. */
+export interface HosReport {
+  driveHoursLeft: number | null;
+  dutyHoursLeft: number | null;
+  cycleHoursLeft: number | null;
+  source: 'eld_screen' | 'driver_said' | 'carrier_said';
+  at: string;
+  by: string;
+  note: string;
 }
 
 /** The terms the carrier decides on. If any of these change, the carrier must approve again. */
@@ -185,6 +223,9 @@ export interface LoadFields {
   rcCheck: RcCheck | null;
   driverSheet: DriverSheetLog | null;
   tracking: TrackingLog | null;
+  /** The dispatcher's marks on the workflow tasks, by task id. */
+  tasks: Record<string, TaskMark>;
+  hos: HosReport | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

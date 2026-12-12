@@ -15,10 +15,13 @@ import {
   documentRequirement,
   type CarrierReadiness,
 } from '@/lib/carrierReadiness';
+import { SelectField, TextField } from '@/components/records/RecordParts';
+import { AUTHORITY_AGES, COMM_PREFERENCES } from '@/lib/calls/options';
 import type {
   CarrierDocument,
   CarrierDocumentType,
   CarrierFields,
+  CarrierProfile,
   DocumentStatus,
 } from '@/types/carrier';
 import { ReadinessBadge } from './ReadinessBadge';
@@ -27,6 +30,7 @@ const FMCSA_SNAPSHOT_URL = 'https://safer.fmcsa.dot.gov/CompanySnapshot.aspx';
 
 const DOCUMENT_STATUS_OPTIONS: Array<{ value: DocumentStatus; label: string }> = [
   { value: 'missing', label: 'Missing' },
+  { value: 'requested', label: 'Requested, waiting' },
   { value: 'received', label: 'Received' },
   { value: 'checked', label: 'Received & checked' },
   { value: 'needs_replacement', label: 'Needs replacement' },
@@ -43,6 +47,9 @@ export function CarrierForm({ value, onChange, readiness, showNameError }: Carri
   function set<K extends keyof CarrierFields>(key: K, fieldValue: CarrierFields[K]) {
     onChange({ ...value, [key]: fieldValue });
   }
+
+  const profile = value.profile;
+  const setProfile = (patch: Partial<CarrierProfile>) => set('profile', { ...profile, ...patch });
 
   function setDocument(type: CarrierDocumentType, patch: Partial<CarrierDocument>) {
     onChange({
@@ -186,6 +193,51 @@ export function CarrierForm({ value, onChange, readiness, showNameError }: Carri
         </div>
       </SectionCard>
 
+      <SectionCard title="What they told us" subtitle="Filled in by the calls. Their words, not checked by anyone.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            id="carrier-relationship"
+            label="Where we stand"
+            value={profile.relationship}
+            onChange={(relationship) => setProfile({ relationship })}
+            options={[{ value: 'unknown', label: 'Unknown' }, { value: 'onboarding', label: 'Getting set up' }, { value: 'active', label: 'Working with us' }, { value: 'inactive', label: 'Not working with us' }]}
+          />
+          <SelectField
+            id="carrier-operatingType"
+            label="Kind of carrier"
+            value={profile.operatingType}
+            onChange={(operatingType) => setProfile({ operatingType })}
+            options={[{ value: 'unknown', label: 'Unknown' }, { value: 'owner_operator', label: 'Owner-operator' }, { value: 'small_fleet', label: 'Small fleet' }, { value: 'company_driver', label: 'Company driver' }, { value: 'other', label: 'Other' }]}
+          />
+          <SelectField
+            id="carrier-authorityOwner"
+            label="Runs under"
+            value={profile.authorityOwner}
+            onChange={(authorityOwner) => setProfile({ authorityOwner })}
+            options={[{ value: 'unknown', label: 'Unknown' }, { value: 'own', label: 'Its own MC' }, { value: 'leased', label: 'Another company’s MC (leased on)' }]}
+          />
+          {profile.authorityOwner === 'leased' ? (
+            <TextField id="carrier-leasedTo" label="Leased on to" value={profile.leasedToCompany} onChange={(leasedToCompany) => setProfile({ leasedToCompany })} />
+          ) : (
+            <SelectField id="carrier-authorityAge" label="Age of the authority" value={profile.authorityAge} onChange={(authorityAge) => setProfile({ authorityAge })} options={[{ value: '', label: 'Unknown' }, ...AUTHORITY_AGES]} />
+          )}
+          <TextField id="carrier-truckCount" label="Trucks" value={profile.truckCount} onChange={(truckCount) => setProfile({ truckCount })} />
+          <TextField id="carrier-driverCount" label="Drivers" value={profile.driverCount} onChange={(driverCount) => setProfile({ driverCount })} />
+          <TextField id="carrier-states" label="States they run" value={profile.statesServed} onChange={(statesServed) => setProfile({ statesServed })} />
+          <TextField id="carrier-lanes" label="Lanes they like" value={profile.preferredLanes} onChange={(preferredLanes) => setProfile({ preferredLanes })} />
+          <TextField id="carrier-avoid" label="Places or freight to avoid" value={profile.avoid} onChange={(avoid) => setProfile({ avoid })} />
+          <SelectField id="carrier-comm" label="Best way to reach them" value={profile.commPreference} onChange={(commPreference) => setProfile({ commPreference })} options={[{ value: 'unknown', label: 'Unknown' }, ...(COMM_PREFERENCES as { value: CarrierProfile['commPreference']; label: string }[])]} />
+          <div className="sm:col-span-2">
+            <TextField id="carrier-needs" label="What they need from a dispatcher" value={profile.dispatchNeeds} onChange={(dispatchNeeds) => setProfile({ dispatchNeeds })} />
+          </div>
+        </div>
+        {(profile.haulLength.length > 0 || profile.findsLoads.length > 0) && (
+          <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
+            {[profile.haulLength.length > 0 && `Trips: ${profile.haulLength.join(', ')}.`, profile.findsLoads.length > 0 && `Finds loads through: ${profile.findsLoads.join(', ')}.`].filter(Boolean).join(' ')}
+          </p>
+        )}
+      </SectionCard>
+
       <SectionCard title="Payment" subtitle="Who the broker pays after delivery.">
         <FieldLabel label="Does the carrier use a factoring company?" />
         <SegmentedControl
@@ -205,7 +257,7 @@ export function CarrierForm({ value, onChange, readiness, showNameError }: Carri
           </div>
         )}
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-          Do not type bank account numbers here. The voided check file is added in Step 12 (Documents).
+          Do not type bank account numbers here. Upload the voided check in Files below.
         </p>
       </SectionCard>
 
@@ -233,7 +285,7 @@ export function CarrierForm({ value, onChange, readiness, showNameError }: Carri
         </p>
       </SectionCard>
 
-      <SectionCard title="Documents" subtitle="Mark what you have. File upload comes in Step 12.">
+      <SectionCard title="Documents" subtitle="Mark what you have. Upload the files below. An upload sets the status to Received.">
         <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
           {neededDocs.map((type) => {
             const doc = value.documents[type];

@@ -8,6 +8,8 @@ import { formatCurrency } from '@/lib/calculations';
 import { todayLocal } from '@/lib/carrierReadiness';
 import { buildDashboard, type DashItem } from '@/lib/dashboard';
 import { withLoadDefaults } from '@/lib/loads';
+import type { Broker } from '@/types/broker';
+import type { CallRecord } from '@/types/call';
 import type { Carrier } from '@/types/carrier';
 import type { DocumentRecord } from '@/types/document';
 import type { Driver } from '@/types/fleet';
@@ -69,8 +71,10 @@ export function DashboardPage() {
         fetchRecords<DocumentRecord>('documents'),
         fetchRecords<Carrier>('carriers'),
         fetchRecords<Driver>('drivers'),
+        fetchRecords<CallRecord>('calls'),
+        fetchRecords<Broker>('brokers'),
       ])
-        .then(([loads, problems, invoices, documents, carriers, drivers]) => setData({ loads: loads.map((l) => withLoadDefaults(l)), problems, invoices, documents, carriers, drivers }))
+        .then(([loads, problems, invoices, documents, carriers, drivers, calls, brokers]) => setData({ loads: loads.map((l) => withLoadDefaults(l)), problems, invoices, documents, carriers, drivers, calls, brokers }))
         .catch((e) => setError(e instanceof Error ? e.message : 'Could not load'));
     void load();
     const t = setInterval(load, 60_000); // refresh every minute
@@ -102,6 +106,8 @@ export function DashboardPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Box title="Late steps on loads" items={d.lateTasks} empty="No step is late." />
+        <Box title="Calls to make again" items={d.callBacks} empty="No call-backs in the next 12 hours." />
         <Box title="Open problems" items={d.openProblems} empty="No open problems." />
         <Box title="Pickups in the next 12 hours" items={pickups} empty="No pickups in the next 12 hours." hint={`Next 2 h: ${d.pickups.within2.length} · 2–4 h: ${d.pickups.within4.length} · 4–12 h: ${d.pickups.within12.length}`} />
         <Box title="No update in 4+ hours" items={d.noUpdate} empty="Every truck on the road has a recent update." />

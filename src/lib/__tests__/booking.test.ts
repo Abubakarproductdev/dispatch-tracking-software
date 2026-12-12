@@ -72,7 +72,10 @@ test('everything in place: nothing blocks booking, and the load can move to Book
   const ctx = readyContext();
   assert.deepEqual(getBookingBlockers(ctx), []);
   ctx.load.checks['rc.signed'] = { by: 'Abu', at: 'x' };
-  assert.equal(getNextAction(ctx).canMoveTo, 'booked');
+  // Signed is not enough: the broker must have the signed copy, and we must have saved it.
+  assert.deepEqual(getNextAction(ctx).missing.map((m) => m.id), ['rc.sent_back', 'rc.stored']);
+  ctx.load.checks['rc.sent_back'] = { by: 'Abu', at: 'x' };
+  assert.equal(getNextAction({ ...ctx, docs: [{ type: 'rate_confirmation_signed', status: 'received' }] }).canMoveTo, 'booked');
 });
 
 test('acceptance 7: load no longer available → cannot book', () => {

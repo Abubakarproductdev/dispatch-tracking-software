@@ -6,6 +6,7 @@ import type {
   CarrierDocument,
   CarrierDocumentType,
   CarrierFields,
+  CarrierProfile,
 } from '@/types/carrier';
 
 export type CarrierStatus = 'Ready' | 'Not ready' | 'Blocked';
@@ -30,6 +31,8 @@ export const DOCUMENT_LABELS: Record<CarrierDocumentType, string> = {
   boc3: 'BOC-3 (process agent filing)',
   hazmat_permit: 'Hazmat permit',
   liquor_permit: 'Liquor permit',
+  dot_registration: 'USDOT registration (MCS-150)',
+  drivers_license: 'Driver’s license',
 };
 
 export const DOCUMENT_ORDER: CarrierDocumentType[] = [
@@ -42,6 +45,8 @@ export const DOCUMENT_ORDER: CarrierDocumentType[] = [
   'boc3',
   'hazmat_permit',
   'liquor_permit',
+  'dot_registration',
+  'drivers_license',
 ];
 
 /** Documents whose expiry date matters. */
@@ -69,6 +74,8 @@ export function documentRequirement(
     case 'noa':
       return carrier.usesFactoring === 'yes' ? 'required' : carrier.usesFactoring === 'no' ? 'not_applicable' : 'optional';
     case 'boc3':
+    case 'dot_registration':
+    case 'drivers_license':
       return 'optional';
     case 'hazmat_permit':
       return carrier.haulsHazmat ? 'required' : 'not_applicable';
@@ -140,6 +147,8 @@ export function getCarrierReadiness(
     const label = shortLabel(type);
     if (doc?.status === 'needs_replacement') {
       missing.push(`${label} needs replacement`);
+    } else if (doc?.status === 'requested') {
+      missing.push(`${label} requested, not received yet`);
     } else if (!isDocumentOnFile(doc)) {
       missing.push(`${label} missing`);
     } else if (EXPIRING_DOCUMENTS.includes(type) && !doc.expiresOn) {
@@ -190,6 +199,8 @@ function shortLabel(type: CarrierDocumentType): string {
     boc3: 'BOC-3',
     hazmat_permit: 'Hazmat permit',
     liquor_permit: 'Liquor permit',
+    dot_registration: 'DOT registration',
+    drivers_license: 'Driver’s license',
   };
   return short[type];
 }
@@ -199,6 +210,25 @@ export function readinessSummary(readiness: CarrierReadiness): string {
   if (readiness.status === 'Ready') return 'Ready';
   const [first, ...rest] = readiness.reasons;
   return `${readiness.status}: ${first}${rest.length ? ` (+${rest.length} more)` : ''}`;
+}
+
+export function emptyCarrierProfile(): CarrierProfile {
+  return {
+    operatingType: 'unknown',
+    authorityOwner: 'unknown',
+    leasedToCompany: '',
+    authorityAge: '',
+    truckCount: '',
+    driverCount: '',
+    statesServed: '',
+    preferredLanes: '',
+    haulLength: [],
+    avoid: '',
+    findsLoads: [],
+    dispatchNeeds: '',
+    commPreference: 'unknown',
+    relationship: 'unknown',
+  };
 }
 
 export function emptyCarrierFields(): CarrierFields {
@@ -226,6 +256,7 @@ export function emptyCarrierFields(): CarrierFields {
     factoringContact: '',
     haulsHazmat: false,
     haulsLiquor: false,
+    profile: emptyCarrierProfile(),
     documents,
     manuallyBlocked: false,
     blockReason: '',
@@ -239,6 +270,7 @@ export function withCarrierDefaults(saved: Partial<CarrierFields>): CarrierField
   return {
     ...base,
     ...saved,
+    profile: { ...base.profile, ...(saved.profile ?? {}) },
     documents: { ...base.documents, ...(saved.documents ?? {}) },
   };
 }

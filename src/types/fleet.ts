@@ -3,6 +3,23 @@ import type { EquipmentType } from '@/types/load';
 
 export type TruckStatus = 'available' | 'on_load' | 'out_of_service';
 
+/** Where the truck is and when it is free, as last told by the carrier or driver. */
+export interface TruckAvailability {
+  location: string;
+  loaded: 'unknown' | 'empty' | 'loaded';
+  /** When it can take the next load (UTC), or null when unknown. */
+  availableAt: string | null;
+  destination: string;
+  haulLength: string[];
+  /** Hours the DRIVER said are left (from the ELD). Never worked out from GPS. */
+  driveHoursLeft: number | null;
+  dutyHoursLeft: number | null;
+  cycleHoursLeft: number | null;
+  note: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 /**
  * A truck (with its trailer, if any). The equipment fields match Module 1's
  * TruckProfile, so the Call Desk can use these trucks directly.
@@ -32,6 +49,23 @@ export interface TruckFields {
   reeferTempMinF: number | null;
   reeferTempMaxF: number | null;
   hazmatCertified: boolean;
+
+  /** e.g. "Sleeper tractor". */
+  truckType: string;
+  /** Trailer in the carrier's own words when the list does not fit (hotshot, conestoga, lowboy…). */
+  trailerNote: string;
+  /** Straps, chains, tarps, load bars… as told by the carrier. */
+  equipmentList: string[];
+  /** Other abilities or limits (TWIC, team drivers, no NYC…). */
+  restrictions: string;
+  availability: TruckAvailability | null;
+
+  /** Outside size and weight of the whole truck + trailer, for truck routing. */
+  roadHeightIn: number | null;
+  roadWidthIn: number | null;
+  roadLengthFt: number | null;
+  roadGrossLbs: number | null;
+  axleCount: number | null;
 
   baseLocation: string;
   maxRadiusOrLanes: string;

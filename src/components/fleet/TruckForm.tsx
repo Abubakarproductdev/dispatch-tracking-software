@@ -10,6 +10,8 @@ import {
   WarningsBox,
 } from '@/components/records/RecordParts';
 import { EQUIPMENT_GUIDE, EQUIPMENT_LABELS, EQUIPMENT_ORDER, TRUCK_STATUS_LABELS, getTruckWarnings } from '@/lib/fleet';
+import Link from 'next/link';
+import { TRUCK_TYPES } from '@/lib/calls/options';
 import type { TruckFields, TruckStatus } from '@/types/fleet';
 import type { EquipmentType } from '@/types/load';
 
@@ -72,11 +74,13 @@ export function TruckForm({
           />
           <SelectField<EquipmentType>
             id="truck-equipment"
-            label="Truck type"
+            label="Trailer / body type"
             value={value.equipment}
             onChange={(v) => set('equipment', v)}
             options={EQUIPMENT_ORDER.map((e) => ({ value: e, label: EQUIPMENT_LABELS[e] }))}
           />
+          <SelectField id="truck-kind" label="Kind of truck" value={value.truckType} onChange={(v) => set('truckType', v)} options={[{ value: '', label: 'Unknown' }, ...TRUCK_TYPES]} />
+          <TextField id="truck-trailerNote" label="Trailer in the carrier’s words" value={value.trailerNote} onChange={(v) => set('trailerNote', v)} placeholder="e.g. 40 ft gooseneck" />
           <TextField id="truck-plate" label="Plate number" value={value.plateNumber} onChange={(v) => set('plateNumber', v)} />
           <div className="sm:col-span-2">
             <FieldLabel label="Status" />
@@ -89,6 +93,42 @@ export function TruckForm({
           </div>
         </div>
         {guide.note && <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{guide.note}</p>}
+      </SectionCard>
+
+      <SectionCard title="Where it is now" subtitle="As last told by the carrier or driver.">
+        {value.availability ? (
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            {(
+              [
+                ['Location', value.availability.location],
+                ['Loaded or empty', value.availability.loaded === 'unknown' ? '' : value.availability.loaded === 'empty' ? 'Empty' : 'Loaded'],
+                ['Free from', value.availability.availableAt ? new Date(value.availability.availableAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ' (your time)' : ''],
+                ['Wants to go to', value.availability.destination],
+                ['Hours left (drive / duty / week)', [value.availability.driveHoursLeft, value.availability.dutyHoursLeft, value.availability.cycleHoursLeft].some((h) => h !== null) ? [value.availability.driveHoursLeft, value.availability.dutyHoursLeft, value.availability.cycleHoursLeft].map((h) => h ?? '?').join(' / ') : ''],
+                ['Told on', `${new Date(value.availability.updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}${value.availability.updatedBy ? `, written by ${value.availability.updatedBy}` : ''}`],
+                ['Note', value.availability.note],
+              ] as const
+            ).map(([label, text]) => (
+              <div key={label}>
+                <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+                <dd className="font-medium">{text || 'Unknown'}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="text-sm">Unknown. Nobody has asked yet.</p>
+        )}
+        <Link href="/call-desk/carriers/old" className="mt-3 inline-block text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">Update it with an Old Carrier Call</Link>
+      </SectionCard>
+
+      <SectionCard title="Size on the road" subtitle="Whole truck and trailer, outside. Needed to keep it off low bridges and weak roads on the route map.">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <NumberField id="truck-road-h" label="Height" unit="in" hint="13 ft 6 in = 162" value={value.roadHeightIn} onChange={(v) => set('roadHeightIn', v)} />
+          <NumberField id="truck-road-w" label="Width" unit="in" value={value.roadWidthIn} onChange={(v) => set('roadWidthIn', v)} />
+          <NumberField id="truck-road-l" label="Total length" unit="ft" value={value.roadLengthFt} onChange={(v) => set('roadLengthFt', v)} />
+          <NumberField id="truck-road-g" label="Loaded weight" unit="lbs" value={value.roadGrossLbs} onChange={(v) => set('roadGrossLbs', v)} />
+          <NumberField id="truck-axles" label="Axles" value={value.axleCount} onChange={(v) => set('axleCount', v)} />
+        </div>
       </SectionCard>
 
       <SectionCard title="Size & weight" subtitle="Use the real numbers from the carrier.">
@@ -133,11 +173,13 @@ export function TruckForm({
           <CheckboxField label="Tarps & chains" checked={value.hasTarpsAndChains} onChange={(v) => set('hasTarpsAndChains', v)} />
           <CheckboxField label="Set up for hazmat (placards etc.)" checked={value.hazmatCertified} onChange={(v) => set('hazmatCertified', v)} />
         </div>
+        {value.equipmentList.length > 0 && <p className="mt-2 text-sm">Told on the call: {value.equipmentList.join(', ')}.</p>}
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {value.hasLiftgate && (
             <NumberField id="truck-liftgate" label="Liftgate capacity" unit="lbs" value={value.liftgateCapacityLbs} onChange={(v) => set('liftgateCapacityLbs', v)} />
           )}
           <TextField id="truck-tools" label="Other securement tools" value={value.securementTools} onChange={(v) => set('securementTools', v)} placeholder="e.g. E-track straps, 2 load bars" />
+          <TextField id="truck-limits" label="Other abilities or limits" value={value.restrictions} onChange={(v) => set('restrictions', v)} placeholder="e.g. TWIC card, no NYC" />
         </div>
         {value.equipment === 'reefer' && (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">

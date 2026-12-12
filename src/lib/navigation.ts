@@ -17,6 +17,8 @@ export interface NavItem {
   icon: LucideIcon;
   planStep: number;
   summary: string;
+  /** The everyday pages. The others sit in the smaller "Records" group. */
+  main?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -24,6 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/',
     label: 'Dashboard',
     icon: LayoutDashboard,
+    main: true,
     planStep: 14,
     summary:
       "Today's work in one place: loads waiting for carrier OK, pickups due soon, loads with no update, missing PODs, unpaid invoices and expiring documents.",
@@ -32,13 +35,15 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/call-desk',
     label: 'Call Desk',
     icon: Phone,
+    main: true,
     planStep: 0,
-    summary: 'The Load Booking Assistant (Module 1) for live broker calls.',
+    summary: 'Guided calls with carriers and brokers.',
   },
   {
     href: '/loads',
     label: 'Loads',
     icon: Package,
+    main: true,
     planStep: 7,
     summary:
       'Every load with one stage, a "Next action" box, a stage checklist, stops, rate, timeline and documents.',

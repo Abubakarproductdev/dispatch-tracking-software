@@ -16,15 +16,43 @@ export type CarrierDocumentType =
   | 'dispatch_agreement'
   | 'boc3'
   | 'hazmat_permit'
-  | 'liquor_permit';
+  | 'liquor_permit'
+  | 'dot_registration'
+  | 'drivers_license';
 
-export type DocumentStatus = 'missing' | 'received' | 'checked' | 'needs_replacement';
+/** "requested" = we asked the carrier for it and are waiting. */
+export type DocumentStatus = 'missing' | 'requested' | 'received' | 'checked' | 'needs_replacement';
 
 export interface CarrierDocument {
   status: DocumentStatus;
   /** Local date YYYY-MM-DD, or null when it does not expire / is not known. */
   expiresOn: string | null;
   note: string;
+}
+
+export type OperatingType = 'unknown' | 'owner_operator' | 'small_fleet' | 'company_driver' | 'other';
+export type CommPreference = 'unknown' | 'call' | 'text' | 'whatsapp' | 'email';
+/** Where we stand with this carrier. */
+export type Relationship = 'unknown' | 'onboarding' | 'active' | 'inactive';
+
+/** What the carrier told us on calls. Empty text = unknown. */
+export interface CarrierProfile {
+  operatingType: OperatingType;
+  /** Runs under its own MC, or leased onto another company's authority. */
+  authorityOwner: 'unknown' | 'own' | 'leased';
+  leasedToCompany: string;
+  /** e.g. "Less than 3 months". */
+  authorityAge: string;
+  truckCount: string;
+  driverCount: string;
+  statesServed: string;
+  preferredLanes: string;
+  haulLength: string[];
+  avoid: string;
+  findsLoads: string[];
+  dispatchNeeds: string;
+  commPreference: CommPreference;
+  relationship: Relationship;
 }
 
 /** Everything typed into the carrier form. */
@@ -54,6 +82,8 @@ export interface CarrierFields {
   /** Turn on only if this carrier hauls that kind of freight. */
   haulsHazmat: boolean;
   haulsLiquor: boolean;
+
+  profile: CarrierProfile;
 
   documents: Record<CarrierDocumentType, CarrierDocument>;
 

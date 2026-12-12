@@ -13,7 +13,7 @@ export function parseCollection(
   return {
     error: errorResponse(
       404,
-      `"${name}" is not a record type. Use one of: carriers, drivers, trucks, brokers, loads, problems, invoices, documents.`
+      `"${name}" is not a record type. Use one of: carriers, drivers, trucks, brokers, loads, problems, invoices, documents, calls.`
     ),
   };
 }
