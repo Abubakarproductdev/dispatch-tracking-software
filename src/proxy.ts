@@ -1,6 +1,6 @@
 /**
  * Asks for the password (APP_PASSWORD) before anything in the app opens.
- * On your own computer, with no password set, the app opens as before.
+ * On your own computer, with no online database and no password, the app opens as before.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
@@ -18,7 +18,7 @@ export function proxy(request: NextRequest) {
   const password = process.env.APP_PASSWORD ?? '';
   if (!password) {
     // Online, carrier details must never be open to everyone with the link.
-    if (process.env.VERCEL && (process.env.DATABASE_URL || process.env.POSTGRES_URL)) {
+    if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
       return new NextResponse('Set a password first: in Vercel, open Settings, Environment Variables, add APP_PASSWORD, then redeploy.', { status: 503 });
     }
     return NextResponse.next();

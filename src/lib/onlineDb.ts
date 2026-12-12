@@ -10,7 +10,8 @@ const databaseUrl = (): string => process.env.DATABASE_URL || process.env.POSTGR
 /** true = use the online database. Stops with a clear message on Vercel when none is connected. */
 export function usesOnlineDb(): boolean {
   if (databaseUrl()) return true;
-  if (process.env.VERCEL) {
+  // VERCEL is missing when the project hides its system variables; the folder is always the same there.
+  if (process.env.VERCEL || process.cwd().startsWith('/var/task')) {
     throw new Error('no online database is connected. In Vercel, open Storage, add a Neon (Postgres) database to this project, then redeploy.');
   }
   return false;
