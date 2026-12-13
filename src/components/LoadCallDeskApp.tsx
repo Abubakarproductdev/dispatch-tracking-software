@@ -8,7 +8,14 @@ import {
   Package,
   Info,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { LoadDraft, TruckProfile } from '@/types/load';
+import type { Carrier } from '@/types/carrier';
+import type { Truck } from '@/types/fleet';
+import type { LoadRecord } from '@/types/loadRecord';
+import { fetchRecord, fetchRecords, saveCallToLoads } from '@/lib/api';
+import { toTruckProfile, withTruckDefaults } from '@/lib/fleet';
 import {
   DEFAULT_TRUCK_PROFILES,
   createEmptyLoadDraft,
@@ -31,6 +38,10 @@ import {
   saveThemePreference,
   saveTruckProfiles,
 } from '@/lib/storage';
+import { zoneForState } from '@/lib/calls/brokerFields';
+import { withCarrierDefaults } from '@/lib/carrierReadiness';
+import { BrokerCall } from './calls/BrokerCall';
+import { RouteMapPanel } from './route/RouteMapPanel';
 import { HeaderBar } from './HeaderBar';
 import { TruckSelectorStrip } from './TruckSelectorStrip';
 import { SectionBrokerLoad } from './sections/SectionBrokerLoad';
@@ -49,7 +60,49 @@ const TABS = [
   { id: 3, label: '4. Rate Calculator & Booking Check', icon: Calculator },
 ];
 
+type View = 'script' | 'details' | 'route';
+
 const emptySubscribe = () => () => {};
+
+/**
+ * Switching trucks: copy the truck's equipment/location/rate targets into the draft,
+ * but only overwrite equipment and location if the dispatcher had not changed them.
+ */
+function applyTruckToDraft(
+  prev: LoadDraft,
+  prevTruck: TruckProfile | undefined,
+  nextTruck: TruckProfile
+): LoadDraft {
+  const shouldSyncLoadEquip =
+    !prevTruck || prev.loadBasics.equipmentRequired === prevTruck.equipment;
+
+  const shouldSyncLocation =
+    !prev.miles.currentTruckLocation.trim() ||
+    (prevTruck && prev.miles.currentTruckLocation === prevTruck.baseLocation);
+
+  return {
+    ...prev,
+    selectedTruckId: nextTruck.id,
+    loadBasics: shouldSyncLoadEquip
+      ? {
+          ...prev.loadBasics,
+          equipmentRequired: nextTruck.equipment,
+          requiredLengthFeet: nextTruck.lengthFeet,
+        }
+      : prev.loadBasics,
+    miles: shouldSyncLocation
+      ? {
+          ...prev.miles,
+          currentTruckLocation: nextTruck.baseLocation,
+        }
+      : prev.miles,
+    rate: {
+      ...prev.rate,
+      carrierMinTargetPerTotalMile: nextTruck.minTargetPerTotalMile,
+      operatingCostPerMile: nextTruck.operatingCostPerMile,
+    },
+  };
+}
 
 export function LoadCallDeskApp() {
   const isClient = useSyncExternalStore(
@@ -88,9 +141,84 @@ function LoadCallDeskClient() {
     loadSavedLoads()
   );
   const [activeTab, setActiveTab] = useState<number>(0);
+  const [view, setView] = useState<View>('script');
+  const [routeOpened, setRouteOpened] = useState(false);
+  const [fromLoad, setFromLoad] = useState<string | null>(null);
+  /** Which saved carrier each truck belongs to (for the MC number in the script). */
+  const [carrierByTruck, setCarrierByTruck] = useState<Record<string, Carrier>>({});
   const [truckModalOpen, setTruckModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string>('');
+  // true when the trucks come from the Drivers & Trucks page instead of this browser
+  const [trucksFromDispatchDesk, setTrucksFromDispatchDesk] = useState(false);
+  const router = useRouter();
+
+  // Use the trucks saved on the Drivers & Trucks page, if there are any.
+  // Out-of-service trucks are left out so they cannot be picked for a load.
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([fetchRecords<Truck>('trucks'), fetchRecords<Carrier>('carriers')])
+      .then(([savedTrucks, carriers]) => {
+        if (cancelled) return;
+        const carrierNames = new Map(carriers.map((c) => [c.id, c.companyName]));
+        const profiles = savedTrucks
+          .map((t) => ({ ...withTruckDefaults(t), id: t.id }))
+          .filter((t) => t.status !== 'out_of_service')
+          // The place the carrier gave on the last call is newer than the home base.
+          .map((t) => ({ ...t, baseLocation: t.availability?.location || t.baseLocation }))
+          .map((t) => toTruckProfile(t, (t.carrierId && carrierNames.get(t.carrierId)) || 'No carrier set'));
+        if (profiles.length === 0) return;
+        setTrucks(profiles);
+        setTrucksFromDispatchDesk(true);
+        setCarrierByTruck(
+          Object.fromEntries(
+            savedTrucks.flatMap((t) => {
+              const c = carriers.find((x) => x.id === t.carrierId);
+              return c ? [[t.id, { ...withCarrierDefaults(c), id: c.id } as Carrier]] : [];
+            })
+          )
+        );
+        setDraft((prev) => {
+          if (profiles.some((p) => p.id === prev.selectedTruckId)) return prev;
+          // Replaces what the example truck filled in, never what the dispatcher typed.
+          const example = loadTruckProfiles().find((t) => t.id === prev.selectedTruckId);
+          return { ...applyTruckToDraft(prev, example, profiles[0]), selectedCarrierFilter: 'all' };
+        });
+      })
+      .catch(() => {
+        // Server not reachable: keep using this browser's truck profiles.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Opened from a load ("Fix it on the Call Desk"): show that load's call again.
+  useEffect(() => {
+    const loadId = new URLSearchParams(window.location.search).get('load');
+    if (!loadId) return;
+    let cancelled = false;
+    fetchRecord<LoadRecord>('loads', loadId).then(
+      (load) => {
+        if (cancelled) return;
+        setDraft({ ...load.call, id: load.callDeskDraftId, createdAt: load.createdAt, updatedAt: load.updatedAt, selectedCarrierFilter: 'all' });
+        setView('details');
+        setFromLoad(load.id);
+      },
+      () => !cancelled && setToastMessage('That load could not be opened. Your last call is shown instead.')
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openTruckProfiles = () => {
+    if (trucksFromDispatchDesk) {
+      router.push('/drivers-trucks');
+    } else {
+      setTruckModalOpen(true);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -183,51 +311,45 @@ function LoadCallDeskClient() {
 
     updateDraft((prev) => {
       const prevTruck = trucks.find((t) => t.id === prev.selectedTruckId);
-      const shouldSyncLoadEquip =
-        !prevTruck ||
-        prev.loadBasics.equipmentRequired === prevTruck.equipment;
-
-      const shouldSyncLocation =
-        !prev.miles.currentTruckLocation.trim() ||
-        (prevTruck &&
-          prev.miles.currentTruckLocation === prevTruck.baseLocation);
-
-      return {
-        ...prev,
-        selectedTruckId: nextTruck.id,
-        loadBasics: shouldSyncLoadEquip
-          ? {
-              ...prev.loadBasics,
-              equipmentRequired: nextTruck.equipment,
-              requiredLengthFeet: nextTruck.lengthFeet,
-            }
-          : prev.loadBasics,
-        miles: shouldSyncLocation
-          ? {
-              ...prev.miles,
-              currentTruckLocation: nextTruck.baseLocation,
-            }
-          : prev.miles,
-        rate: {
-          ...prev.rate,
-          carrierMinTargetPerTotalMile: nextTruck.minTargetPerTotalMile,
-          operatingCostPerMile: nextTruck.operatingCostPerMile,
-        },
-      };
+      return applyTruckToDraft(prev, prevTruck, nextTruck);
     });
   };
 
   const handleNewLoad = () => {
     const fresh = createEmptyLoadDraft(activeTruck, draft.dispatcherName);
     setDraft(fresh);
+    setFromLoad(null);
     setActiveTab(0);
-    showToast('Started a fresh load draft.');
+    if (view === 'details') showToast('Started a fresh load draft.');
   };
 
   const handleSaveDraftToList = () => {
     const nextList = saveLoadToSavedList(draft);
     setSavedLoads(nextList);
     showToast('Load saved to Saved Loads on this browser.');
+  };
+
+  const [savingToLoads, setSavingToLoads] = useState(false);
+
+  /** Creates (or updates) a load on the Loads page with everything typed on this call. */
+  const handleSaveToLoads = async () => {
+    setSavingToLoads(true);
+    try {
+      const result = await saveCallToLoads(draft);
+      const brokerText = result.broker
+        ? result.broker.created
+          ? ` New broker "${result.broker.name}" added to Brokers.`
+          : ` Linked to broker "${result.broker.name}".`
+        : ' No broker name entered yet.';
+      const carrierText = result.carrierName ? ` Carrier: ${result.carrierName}.` : ' Carrier not linked (pick a saved truck).';
+      showToast(
+        `${result.updatedExisting ? 'Load updated on the Loads page.' : 'Load saved to the Loads page.'}${brokerText}${carrierText}`
+      );
+    } catch (error) {
+      showToast(`Could not save to Loads: ${error instanceof Error ? error.message : 'unknown error'}. Your call is still here.`);
+    } finally {
+      setSavingToLoads(false);
+    }
   };
 
   const handleSaveTruckProfiles = (nextProfiles: TruckProfile[]) => {
@@ -270,8 +392,8 @@ function LoadCallDeskClient() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <HeaderBar
+    <div className={view === 'script' ? 'flex flex-1 flex-col' : 'flex min-h-screen flex-1 flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100'}>
+      {view === 'details' && <HeaderBar
         dispatcherName={draft.dispatcherName}
         onDispatcherNameChange={(name) => {
           saveDispatcherName(name);
@@ -279,9 +401,11 @@ function LoadCallDeskClient() {
         }}
         onNewLoad={handleNewLoad}
         onSaveDraftToList={handleSaveDraftToList}
+        onSaveToLoads={handleSaveToLoads}
+        savingToLoads={savingToLoads}
         savedLoadsCount={savedLoads.length}
         onOpenSavedLoads={() => setSavedModalOpen(true)}
-        onOpenTruckProfiles={() => setTruckModalOpen(true)}
+        onOpenTruckProfiles={openTruckProfiles}
         onExportCsv={handleExportCsv}
         onExportJson={handleExportJson}
         onPrintSheet={handlePrintSheet}
@@ -290,17 +414,19 @@ function LoadCallDeskClient() {
           setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
         }
         lastSavedAt={draft.updatedAt}
-      />
+      />}
 
-      <TruckSelectorStrip
-        trucks={trucks}
-        selectedCarrierFilter={draft.selectedCarrierFilter}
-        selectedTruckId={draft.selectedTruckId}
-        onCarrierFilterChange={handleCarrierFilterChange}
-        onTruckChange={handleSelectTruck}
-        onOpenTruckProfiles={() => setTruckModalOpen(true)}
-        compatibilityIssues={compatibilityIssues}
-      />
+      {view === 'details' && (
+        <TruckSelectorStrip
+          trucks={trucks}
+          selectedCarrierFilter={draft.selectedCarrierFilter}
+          selectedTruckId={draft.selectedTruckId}
+          onCarrierFilterChange={handleCarrierFilterChange}
+          onTruckChange={handleSelectTruck}
+          onOpenTruckProfiles={openTruckProfiles}
+          compatibilityIssues={compatibilityIssues}
+        />
+      )}
 
       {toastMessage && (
         <div
@@ -313,6 +439,65 @@ function LoadCallDeskClient() {
 
       {/* Main Content */}
       <main className="no-print mx-auto w-full max-w-[1440px] flex-1 px-4 py-4 sm:px-6">
+        {fromLoad && view === 'details' && (
+          <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/40">
+            <Link href={`/loads/${fromLoad}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Back to the load</Link>
+          </p>
+        )}
+        {view !== 'script' && !(fromLoad && view === 'details') && (
+          <button type="button" onClick={() => setView('script')} className="mb-4 min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+            Back to the call
+          </button>
+        )}
+
+        {/* Stays in place once opened, so results are not lost when switching views. */}
+        {routeOpened && (
+          <div hidden={view !== 'route'}>
+          <RouteMapPanel
+            key={`${draft.id}-${activeTruck?.id}`}
+            stops={draft.stops}
+            onStopChange={(id, patch) => updateDraft((prev) => ({ ...prev, stops: prev.stops.map((s) => (s.id === id ? { ...s, ...patch, ...(patch.state && zoneForState(patch.state) ? { timeZone: zoneForState(patch.state)! } : {}) } : s)) }))}
+            truckId={trucksFromDispatchDesk ? (activeTruck?.id ?? null) : null}
+            truckLabel={activeTruck?.truckLabel ?? ''}
+            truckLocation={draft.miles.currentTruckLocation}
+            freightLbs={draft.freight.totalWeightLbs}
+            typedMiles={draft.miles.loadedMiles}
+            hazmat={draft.loadBasics.hazmat === 'yes'}
+            onMiles={({ loaded, deadhead }) =>
+              updateDraft((prev) => ({
+                ...prev,
+                miles: { ...prev.miles, loadedMiles: loaded, deadheadToPickup: deadhead ?? prev.miles.deadheadToPickup, mileageSource: 'Route map', mileageCheckedAt: new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) },
+              }))
+            }
+          />
+          </div>
+        )}
+
+        {/* Stays in place while the map or the form is open, so the call goes on where it was. */}
+        <div hidden={view !== 'script'} className="mx-auto max-w-2xl py-4">
+          <BrokerCall
+            key={draft.id}
+            draft={draft}
+            onUpdateDraft={updateDraft}
+            onOpenDraft={setDraft}
+            calc={calc}
+            trucks={trucks}
+            truck={activeTruck}
+            onSelectTruck={handleSelectTruck}
+            carrier={(activeTruck && carrierByTruck[activeTruck.id]) || null}
+            truckIsSaved={trucksFromDispatchDesk}
+            issues={compatibilityIssues}
+            onNewCall={handleNewLoad}
+            keepDraft={Boolean(fromLoad)}
+            onOpenView={(next) => {
+              setView(next);
+              if (next === 'route') setRouteOpened(true);
+            }}
+          />
+        </div>
+
+        {view === 'details' && (
+        <>
         {/* 4 Section Tabs */}
         <nav
           aria-label="Load Call Sections"
@@ -408,10 +593,12 @@ function LoadCallDeskClient() {
             </div>
           </div>
         </div>
+        </>
+        )}
       </main>
 
       {/* Local Storage Privacy Footer */}
-      <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+      {view === 'details' && <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-center gap-2">
           <Info className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
           <span>
@@ -421,7 +608,7 @@ function LoadCallDeskClient() {
             Do not store bank details, passwords, MC portal credentials, or sensitive documents.
           </span>
         </div>
-      </footer>
+      </footer>}
 
       {/* Modals */}
       <TruckProfilesModal

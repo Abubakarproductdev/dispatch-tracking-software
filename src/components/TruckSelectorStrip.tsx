@@ -14,7 +14,8 @@ interface TruckSelectorStripProps {
   onCarrierFilterChange: (carrier: string) => void;
   onTruckChange: (truckId: string) => void;
   onOpenTruckProfiles: () => void;
-  compatibilityIssues: CompatibilityIssue[];
+  /** null = shown somewhere else on the page. */
+  compatibilityIssues: CompatibilityIssue[] | null;
 }
 
 export function TruckSelectorStrip({
@@ -35,8 +36,8 @@ export function TruckSelectorStrip({
   const selectedTruck =
     trucks.find((t) => t.id === selectedTruckId) ?? filteredTrucks[0] ?? null;
 
-  const errorIssues = compatibilityIssues.filter((i) => i.severity === 'error');
-  const warningIssues = compatibilityIssues.filter((i) => i.severity === 'warning');
+  const errorIssues = (compatibilityIssues ?? []).filter((i) => i.severity === 'error');
+  const warningIssues = (compatibilityIssues ?? []).filter((i) => i.severity === 'warning');
 
   return (
     <div className="no-print border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70">
@@ -162,7 +163,7 @@ export function TruckSelectorStrip({
         </div>
 
         {/* Compatibility Warnings */}
-        {compatibilityIssues.length > 0 ? (
+        {!compatibilityIssues ? null : compatibilityIssues.length > 0 ? (
           <div
             role="alert"
             className={`mt-2.5 rounded-lg border px-3 py-2 text-xs ${

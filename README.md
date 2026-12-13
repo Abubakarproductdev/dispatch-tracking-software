@@ -34,7 +34,13 @@ npm run build
 
 ## Deploying to Vercel
 
-This is a 100% front-end Next.js (App Router) application with zero backend dependencies or required environment variables. Push this repository to GitHub/GitLab/Bitbucket and import it into Vercel (framework preset: **Next.js**), or deploy directly with the Vercel CLI (`vercel`).
+Vercel cannot keep files in the app's folder, so the online version saves everything in MongoDB:
+
+1. In MongoDB Atlas, open **Network Access** and allow access from anywhere (`0.0.0.0/0`). Vercel has no fixed address.
+2. In the Vercel project, open **Settings → Environment Variables** and add `MONGODB_URI` and `APP_PASSWORD` (a long password).
+3. Redeploy. The browser asks for the password; any user name works.
+
+The collections are made on first use, in the database `dispatch_desk`. Vercel does not accept uploads over about 4.5 MB.
 
 ## How to Change Carrier Target Rates
 

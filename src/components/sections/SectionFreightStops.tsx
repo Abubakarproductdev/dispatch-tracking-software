@@ -852,6 +852,7 @@ export function SectionFreightStops({
               <option value="DAT">DAT</option>
               <option value="Maps">Maps</option>
               <option value="Broker">Broker</option>
+              <option value="Route map">Route map (truck)</option>
               <option value="Other">Other</option>
             </select>
           </div>

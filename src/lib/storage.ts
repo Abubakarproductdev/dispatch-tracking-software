@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   SAVED_LOADS: 'loadcall_desk_saved_loads_v1',
   TRUCK_PROFILES: 'loadcall_desk_truck_profiles_v1',
   DISPATCHER_NAME: 'loadcall_desk_dispatcher_name_v1',
+  DISPATCHER_PHONE: 'loadcall_desk_dispatcher_phone_v1',
   THEME: 'loadcall_desk_theme_v1',
 };
 
@@ -27,6 +28,15 @@ export function loadTruckProfiles(): TruckProfile[] {
     return parsed;
   }
   return DEFAULT_TRUCK_PROFILES;
+}
+
+/** Only the truck profiles the user saved in the Call Desk (never the built-in samples). */
+export function loadUserSavedTruckProfiles(): TruckProfile[] {
+  if (typeof window === 'undefined') return [];
+  const parsed = safeParse<TruckProfile[]>(
+    window.localStorage.getItem(STORAGE_KEYS.TRUCK_PROFILES)
+  );
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 export function saveTruckProfiles(profiles: TruckProfile[]): void {
@@ -97,6 +107,17 @@ export function loadDispatcherName(): string {
 export function saveDispatcherName(name: string): void {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(STORAGE_KEYS.DISPATCHER_NAME, name);
+}
+
+/** The dispatcher's work phone, printed on driver sheets. Not sensitive. */
+export function loadDispatcherPhone(): string {
+  if (typeof window === 'undefined') return '';
+  return window.localStorage.getItem(STORAGE_KEYS.DISPATCHER_PHONE) ?? '';
+}
+
+export function saveDispatcherPhone(phone: string): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(STORAGE_KEYS.DISPATCHER_PHONE, phone);
 }
 
 export function loadThemePreference(): 'light' | 'dark' {
