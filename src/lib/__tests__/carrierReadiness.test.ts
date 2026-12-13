@@ -24,7 +24,7 @@ function readyCarrier(): CarrierFields {
   c.documents.coi = { status: 'checked', expiresOn: '2027-06-01', note: '' };
   c.documents.w9.status = 'received';
   c.documents.voided_check.status = 'received';
-  c.documents.dispatch_agreement.status = 'received';
+  c.documents.dot_registration.status = 'received';
   return c;
 }
 

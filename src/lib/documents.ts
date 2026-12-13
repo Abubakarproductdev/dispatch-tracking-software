@@ -5,7 +5,7 @@ import type { DocumentStatus } from '@/types/carrier';
 import type { DocOwnerType, DocType, DocumentFields } from '@/types/document';
 
 export const DOC_TYPE_LABELS: Record<DocType, string> = {
-  mc_certificate: 'MC certificate',
+  mc_certificate: 'MC letter',
   coi: 'Certificate of insurance (COI)',
   w9: 'W-9',
   voided_check: 'Voided check',
@@ -15,7 +15,7 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
   permit: 'Permit',
   dispatch_agreement: 'Carrier–dispatch agreement',
   boc3: 'BOC-3 (process agent filing)',
-  dot_registration: 'USDOT registration',
+  dot_registration: 'DOT letter',
   drivers_license: 'Driver’s license (only if really needed)',
   carrier_packet: 'Carrier packet',
   rate_confirmation: 'Rate confirmation (RC)',

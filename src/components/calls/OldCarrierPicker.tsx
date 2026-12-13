@@ -20,6 +20,8 @@ export function OldCarrierPicker() {
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Next.js keeps this page in memory after leaving it: turn the buttons back on for the next call.
+  useEffect(() => () => setBusy(false), []);
 
   useEffect(() => {
     Promise.all([fetchRecords<Carrier>('carriers'), fetchRecords<Truck>('trucks')])

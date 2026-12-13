@@ -20,6 +20,8 @@ export function CarrierCallsPage() {
   const [calls, setCalls] = useState<CallRecord[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Next.js keeps this page in memory after leaving it: turn the buttons back on for the next call.
+  useEffect(() => () => setBusy(false), []);
 
   const load = useCallback(
     () =>

@@ -1,5 +1,5 @@
 /** Small helpers shared by the API routes in src/app/api. */
-import { RecordNotFoundError, isCollectionName, type CollectionName } from '@/lib/db';
+import { InvalidRecordError, RecordNotFoundError, isCollectionName, type CollectionName } from '@/lib/db';
 
 export function errorResponse(status: number, message: string): Response {
   return Response.json({ error: message }, { status });
@@ -47,6 +47,7 @@ export async function readFieldsBody(
 /** Turns storage errors into clear API responses. */
 export function handleStorageError(error: unknown): Response {
   if (error instanceof RecordNotFoundError) return errorResponse(404, error.message);
+  if (error instanceof InvalidRecordError) return errorResponse(400, error.message);
   console.error(error);
   const message = error instanceof Error ? error.message : 'Unknown error';
   return errorResponse(500, `Could not save or read data: ${message}`);

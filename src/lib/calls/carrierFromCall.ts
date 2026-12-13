@@ -24,14 +24,15 @@ export interface CallStamp {
   today: string;
 }
 
-/** The documents to ask for, split into "always" and "depends". */
-export const ALWAYS_DOCS: CarrierDocumentType[] = ['dispatch_agreement', 'coi', 'w9'];
-export const DEPENDS_DOCS: CarrierDocumentType[] = ['mc_certificate', 'noa', 'voided_check', 'boc3', 'dot_registration', 'hazmat_permit', 'liquor_permit', 'drivers_license'];
+/** The documents every carrier is asked for. */
+export const ALWAYS_DOCS: CarrierDocumentType[] = ['coi', 'w9', 'mc_certificate', 'dot_registration'];
+/** Only asked for when an answer makes them necessary, or when the dispatcher adds them. */
+export const DEPENDS_DOCS: CarrierDocumentType[] = ['noa', 'voided_check', 'hazmat_permit', 'liquor_permit', 'boc3', 'drivers_license'];
 
 /** The documents this carrier needs, from the same rules the carrier page uses. */
 export function suggestedDocs(d: CallData): CarrierDocumentType[] {
   const fields = applyToCarrier(emptyCarrierFields(), d, { by: '', at: '', today: '' });
-  return [...ALWAYS_DOCS, ...DEPENDS_DOCS].filter((t) => ALWAYS_DOCS.includes(t) || documentRequirement(fields, t) === 'required');
+  return [...ALWAYS_DOCS, ...DEPENDS_DOCS].filter((t) => documentRequirement(fields, t) === 'required');
 }
 
 export function applyToCarrier(carrier: CarrierFields, d: CallData, stamp: CallStamp): CarrierFields {
@@ -82,6 +83,8 @@ export function applyToCarrier(carrier: CarrierFields, d: CallData, stamp: CallS
   const extra = [
     str(d, 'changeNote') && `Changed: ${str(d, 'changeNote')}`,
     str(d, 'helpNeeded') && `Needs help with: ${str(d, 'helpNeeded')}`,
+    str(d, 'decisionMaker') && `Decides about loads: ${str(d, 'decisionMaker')}`,
+    str(d, 'docsMissing') && `Papers they do not have yet: ${str(d, 'docsMissing')}`,
     str(d, 'painPoint') && `Hardest part of finding loads: ${str(d, 'painPoint')}`,
   ].filter(Boolean);
   if (extra.length) c.notes = addNote(c.notes, `${stamp.today}: ${extra.join('. ')}`);

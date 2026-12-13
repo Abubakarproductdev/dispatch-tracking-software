@@ -42,8 +42,7 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
   const broker = await findOrCreateBroker(draft);
 
   // 2. Truck → carrier (only trucks saved on the Drivers & Trucks page have a carrier link).
-  const trucks = (await listRecords('trucks')) as Truck[];
-  const truck = trucks.find((t) => t.id === draft.selectedTruckId);
+  const [truck] = (await listRecords('trucks', { id: draft.selectedTruckId })) as (Truck | undefined)[];
   let carrierId: string | null = null;
   let carrierName = '';
   let label = '';
@@ -52,14 +51,13 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
     label = truckLabel(fields);
     carrierId = fields.carrierId || null;
     if (carrierId) {
-      const carriers = (await listRecords('carriers')) as Carrier[];
-      carrierName = carriers.find((c) => c.id === carrierId)?.companyName ?? '';
+      const [carrier] = (await listRecords('carriers', { id: carrierId })) as (Carrier | undefined)[];
+      carrierName = carrier?.companyName ?? '';
     }
   }
 
   // 3. The load. Saving the same call again updates the same load instead of making a copy.
-  const loads = (await listRecords('loads')) as LoadRecord[];
-  const existing = loads.find((l) => l.callDeskDraftId === draft.id);
+  const [existing] = (await listRecords('loads', { callDeskDraftId: draft.id })) as (LoadRecord | undefined)[];
   const fields = loadFromCall(draft, {
     brokerId: broker?.id ?? null,
     carrierId,

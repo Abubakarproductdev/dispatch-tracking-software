@@ -1,7 +1,7 @@
 'use client';
 
 /** Runs any call script: the question, its answers and one note. Nothing else is shown on purpose. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { inputClassName } from '@/components/ui/Controls';
 import { useYourName } from '@/components/ui/useYourName';
 import {
@@ -13,6 +13,7 @@ import type { CallData, CallFields, CallOutcome, CallRecord, CallStep, CallValue
 import { CallFieldInput, chipClass } from './CallFieldInput';
 import { MyDetails } from './MyDetails';
 import { useCallSettings } from './callSettings';
+import { useAutosave } from './useAutosave';
 
 const FOLLOW_UP: CallField = { key: 'followUpAt', label: 'Call again', type: 'datetime' };
 const COMPANY: CallField = { key: 'companyName', label: 'Company name', type: 'text' };
@@ -39,7 +40,7 @@ export function CallRunner({
   onData: (patch: CallData) => void;
   onAutosave: (fields: Partial<CallFields>) => Promise<unknown>;
   onFinish: (fields: Partial<CallFields>) => Promise<void>;
-  /** Something to look at or tick for a question (documents, rate, recap…). */
+  /** Something to look at or tick for a question (rate, recap…). */
   renderPanel?: (node: ScriptNode) => ReactNode;
   /** Only for something that must not be missed. */
   warning?: string;
@@ -47,7 +48,7 @@ export function CallRunner({
   missingFor?: (outcome: CallOutcome) => CallField[];
 }) {
   const [yourName] = useYourName();
-  const [settings, setSettings] = useCallSettings();
+  const [settings] = useCallSettings();
   const ctx: ScriptContext = {
     ...context,
     me: yourName.trim() || 'me',
@@ -66,9 +67,7 @@ export function CallRunner({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [asked, setAsked] = useState<CallField[]>([]);
-  const [autosaveFailed, setAutosaveFailed] = useState(false);
   const [needsDetails, setNeedsDetails] = useState(!yourName.trim() || !settings.company.trim());
-  const [needsFee] = useState(!settings.fee.trim());
   const heading = useRef<HTMLHeadingElement>(null);
 
   const node = script.nodes[current];
@@ -76,31 +75,7 @@ export function CallRunner({
   const chosen = ending ? outcome : (node.end ?? null);
   const followUpAt = str(data, 'followUpAt');
 
-  // Save shortly after every change, so a closed tab or a refresh loses nothing.
-  const first = useRef(true);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const finished = useRef(false);
-  const snapshot = JSON.stringify({ data, path, currentNode: current, notes, dispatcher: yourName });
-  const autosaveRef = useRef(onAutosave);
-  useEffect(() => {
-    autosaveRef.current = onAutosave;
-  });
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    timer.current = setTimeout(() => {
-      if (finished.current) return;
-      autosaveRef.current(JSON.parse(snapshot) as Partial<CallFields>).then(
-        () => setAutosaveFailed(false),
-        () => setAutosaveFailed(true)
-      );
-    }, 700);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [snapshot]);
+  const autosave = useAutosave<Partial<CallFields>>({ data, path, currentNode: current, notes, dispatcher: yourName }, onAutosave);
 
   const moveTo = (id: string, withData: CallData) => {
     setBefore(withData);
@@ -163,12 +138,11 @@ export function CallRunner({
     const problems = finishProblems({ kind: call.kind, data, outcome: chosen, followUpAt: followUpAt || null });
     if (problems.length) return setError(problems.join(' '));
     setSaving(true);
-    finished.current = true;
-    if (timer.current) clearTimeout(timer.current);
+    await autosave.stop();
     try {
       await onFinish({ data, path, currentNode: current, notes, dispatcher: yourName, outcome: chosen, followUpAt: followUpAt || null });
     } catch (e) {
-      finished.current = false;
+      autosave.resume();
       setError(e instanceof Error ? e.message : 'The call could not be saved. Try again.');
       setSaving(false);
     }
@@ -190,12 +164,6 @@ export function CallRunner({
 
       {warning && !atEnd && <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">{warning}</p>}
 
-      {!ending && node.panel === 'fee' && needsFee && (
-        <div>
-          <label htmlFor="call-fee" className="mb-1.5 block text-sm font-medium">Your fee</label>
-          <input id="call-fee" value={settings.fee} onChange={(e) => setSettings({ ...settings, fee: e.target.value })} className={inputClassName} />
-        </div>
-      )}
       {!ending && node.panel && renderPanel?.(node)}
 
       {ending && (
@@ -247,7 +215,7 @@ export function CallRunner({
       <div>
         <label htmlFor="call-notes" className="mb-1.5 block text-sm font-medium">Note</label>
         <textarea id="call-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClassName} />
-        {autosaveFailed && <p role="alert" className="mt-1 text-sm font-medium text-red-700 dark:text-red-400">Not saved. Check that the app is running.</p>}
+        {autosave.failed && <p role="alert" className="mt-1 text-sm font-medium text-red-700 dark:text-red-400">Not saved. Check your internet connection.</p>}
       </div>
 
       <div className="flex justify-between">

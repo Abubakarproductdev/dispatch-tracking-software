@@ -23,8 +23,8 @@ export const chipClass = (on: boolean) =>
   }`;
 
 /** One detail to fill in during the call. */
-export function CallFieldInput({ field, data, hideLabel, onChange }: { field: CallField; data: CallData; hideLabel?: boolean; onChange: (value: CallValue) => void }) {
-  const id = `call-${field.key}`;
+export function CallFieldInput({ field, data, hideLabel, idPrefix = 'call', onChange }: { field: CallField; data: CallData; hideLabel?: boolean; idPrefix?: string; onChange: (value: CallValue) => void }) {
+  const id = `${idPrefix}-${field.key}`;
   const raw = data[field.key];
   const text = typeof raw === 'string' ? raw : '';
   const many = Array.isArray(raw) ? raw : [];

@@ -1,22 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { autosaveCall, fetchRecord, fetchRecords, finishCall } from '@/lib/api';
 import { callSummary, hasValue, str } from '@/lib/calls/engine';
-import { NEW_CARRIER_SCRIPT } from '@/lib/calls/newCarrier';
+import { NEW_CARRIER_SHEET } from '@/lib/calls/newCarrier';
+import { sheetSummary } from '@/lib/calls/sheet';
 import { OLD_CARRIER_SCRIPT } from '@/lib/calls/oldCarrier';
 import { OUTCOME_LABELS, earlierCall } from '@/lib/calls/outcomes';
 import { BROKER_SCRIPT } from '@/lib/calls/broker';
 import { routeSummary } from '@/lib/loads';
-import type { CallData, CallRecord } from '@/types/call';
+import type { CallData, CallFields, CallRecord } from '@/types/call';
 import type { LoadRecord } from '@/types/loadRecord';
-import { useYourName } from '@/components/ui/useYourName';
-import { AskDocuments } from './AskDocuments';
 import { CallRunner } from './CallRunner';
-import { useCallSettings } from './callSettings';
+import { NewCarrierCall } from './NewCarrierCall';
 
-const SCRIPTS = { new_carrier: NEW_CARRIER_SCRIPT, old_carrier: OLD_CARRIER_SCRIPT, broker: BROKER_SCRIPT };
 const DONE_STAGES = ['delivered', 'invoiced', 'paid', 'cancelled', 'carrier_rejected', 'tonu'];
 
 export function CallPage({ id }: { id: string }) {
@@ -25,8 +23,8 @@ export function CallPage({ id }: { id: string }) {
   const [loads, setLoads] = useState<LoadRecord[]>([]);
   const [data, setData] = useState<CallData>({});
   const [error, setError] = useState('');
-  const [yourName] = useYourName();
-  const [settings] = useCallSettings();
+  // Coming back to an open call keeps what is on the screen: it is newer than what was saved.
+  const loaded = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,6 +33,8 @@ export function CallPage({ id }: { id: string }) {
         if (cancelled) return;
         setCalls(all);
         setLoads(allLoads);
+        if (loaded.current) return;
+        loaded.current = true;
         setData(c.data);
         setCall(c);
       })
@@ -51,38 +51,34 @@ export function CallPage({ id }: { id: string }) {
   if (call.status === 'done') return shell(<CallSummary call={call} />);
   if (call.kind === 'broker') return shell(<Link href="/call-desk/brokers" className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Continue this broker call</Link>);
 
-  const before = earlierCall(calls, str(data, 'phone'), call.id);
   const active = loads.find((l) => l.carrierId === call.carrierId && (!call.truckId || l.truckId === call.truckId) && !DONE_STAGES.includes(l.stage) && call.carrierId);
   const context = { currentLoad: active ? routeSummary(active.call) : '' };
   const onData = (patch: CallData) => setData((d) => ({ ...d, ...patch }));
 
+  const onAutosave = (fields: Partial<CallFields>) => autosaveCall(id, fields);
+  const onFinish = async (fields: Partial<CallFields>) => {
+    const result = await finishCall(id, fields);
+    setCall(result.call);
+  };
+
+  if (call.kind === 'new_carrier') {
+    const warning = (phone: string) => {
+      const before = earlierCall(calls, phone, call.id);
+      return before && str(before.data, 'doNotCall') === 'yes' ? 'This person asked not to be called again.' : undefined;
+    };
+    return shell(<NewCarrierCall call={call} warning={warning} onAutosave={onAutosave} onFinish={onFinish} />);
+  }
+
   return shell(
     <CallRunner
       call={call}
-      script={SCRIPTS[call.kind]}
+      script={OLD_CARRIER_SCRIPT}
       context={context}
       data={data}
       onData={onData}
-      onAutosave={(fields) => autosaveCall(id, fields)}
-      onFinish={async (fields) => {
-        const result = await finishCall(id, fields);
-        setCall(result.call);
-      }}
-      renderPanel={(node) => {
-        if (node.panel === 'documents') return <AskDocuments data={data} onData={onData} company={settings.company} me={yourName} />;
-        if (node.panel === 'fmcsa') return <FmcsaLink />;
-        return null;
-      }}
-      warning={before && call.kind === 'new_carrier' && str(before.data, 'doNotCall') === 'yes' ? 'This person asked not to be called again.' : undefined}
+      onAutosave={onAutosave}
+      onFinish={onFinish}
     />
-  );
-}
-
-export function FmcsaLink() {
-  return (
-    <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx" target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center text-base font-semibold text-blue-700 hover:underline dark:text-blue-300">
-      Open FMCSA
-    </a>
   );
 }
 
@@ -94,7 +90,7 @@ export function CallSummary({ call, onNext }: { call: CallRecord; onNext?: () =>
   if (call.outcome === 'available') links.push({ href: '/call-desk/brokers', label: 'Call a broker' });
   if (call.outcome === 'issue_reported') links.push({ href: '/problems', label: 'Open Problems' });
   if (!onNext) links.push({ href: call.kind === 'broker' ? '/call-desk/brokers' : '/call-desk/carriers', label: 'Next call' });
-  const said = callSummary(SCRIPTS[call.kind], call.path);
+  const said = call.kind === 'new_carrier' ? sheetSummary(NEW_CARRIER_SHEET, call) : callSummary(call.kind === 'broker' ? BROKER_SCRIPT : OLD_CARRIER_SCRIPT, call.path);
   return (
     <div className="space-y-6">
       <div>

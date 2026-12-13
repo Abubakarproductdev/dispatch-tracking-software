@@ -13,7 +13,8 @@ import type { CompatibilityIssue } from '@/lib/compatibility';
 import type { CallData, CallOutcome, CallRecord } from '@/types/call';
 import type { Carrier } from '@/types/carrier';
 import type { LoadDraft, TruckProfile } from '@/types/load';
-import { CallSummary, FmcsaLink } from './CallPage';
+import { CallSummary } from './CallPage';
+import { FmcsaLink } from './FmcsaLink';
 import { CallRunner } from './CallRunner';
 
 const bigChoice = 'flex min-h-[52px] w-full items-center rounded-lg border border-slate-300 bg-white px-4 text-left text-base font-medium hover:border-blue-600 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800';

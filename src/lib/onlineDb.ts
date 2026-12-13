@@ -1,9 +1,12 @@
 /**
  * Online storage in MongoDB (server only), used when MONGODB_URI is set.
- * Every record is its own document, the activity log has its own collection, and uploaded files are in "files".
+ * Every kind of record has its own collection with the rules and indexes of schema.ts. The change log is in
+ * "activity" and uploaded files are in "files".
  */
-import { GridFSBucket, MongoClient, type ClientSession, type Db } from 'mongodb';
+import { createHash } from 'node:crypto';
+import { GridFSBucket, MongoClient, type Db } from 'mongodb';
 import { COLLECTIONS } from './collections';
+import { INDEXES, mongoValidator } from './schema';
 
 /** true = use MongoDB. Stops with a clear message on Vercel when it is not set, because nothing can be saved there. */
 export function usesOnlineDb(): boolean {
@@ -20,10 +23,15 @@ interface Saved {
   id: string;
 }
 type Doc = { _id: string } & Record<string, unknown>;
-type Lock = { _id: string; saves: number };
+type Meta = { _id: string; version: string };
 
-const LOCK = 'lock';
+const META = 'meta';
 const ALREADY_EXISTS = 48;
+const NOT_ALLOWED = [13, 8000];
+
+const RULES = COLLECTIONS.map((name) => ({ name, validator: mongoValidator(name) }));
+/** Changes by itself whenever schema.ts changes, so the database is brought up to date once. */
+const SCHEMA_VERSION = createHash('sha256').update(JSON.stringify([RULES, INDEXES])).digest('hex').slice(0, 16);
 
 interface Connection {
   client: MongoClient;
@@ -57,20 +65,32 @@ function connect(): Promise<Connection> {
   return shared.dispatchMongo;
 }
 
-/** Makes the collections and indexes the first time. The lock is made last, so finding it means all is ready. */
+/** Makes the collections, or brings their rules and indexes up to date after schema.ts changed. Saved records are never touched. */
 async function setUp(db: Db): Promise<void> {
-  const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
-  const missing = [...COLLECTIONS, 'activity', LOCK].filter((name) => !existing.has(name));
-  if (missing.length === 0 && (await db.collection<Lock>(LOCK).findOne({ _id: LOCK }))) return;
-  await Promise.all(
-    missing.map((name) =>
-      db.createCollection(name).catch((error) => {
-        if (error?.code !== ALREADY_EXISTS) throw error;
-      })
-    )
-  );
-  await db.collection('activity').createIndexes([{ key: { recordId: 1, at: -1 } }, { key: { at: -1 } }]);
-  await db.collection<Lock>(LOCK).updateOne({ _id: LOCK }, { $setOnInsert: { saves: 0 } }, { upsert: true });
+  const meta = db.collection<Meta>(META);
+  if ((await meta.findOne({ _id: 'schema' }))?.version === SCHEMA_VERSION) return;
+
+  await Promise.all([
+    ...RULES.map(async ({ name, validator }) => {
+      // "moderate": an older record that does not fit the rules yet can still be changed.
+      const rules = { validator, validationLevel: 'moderate', validationAction: 'error' } as const;
+      try {
+        await db.createCollection(name, rules);
+      } catch (error) {
+        if ((error as { code?: number }).code !== ALREADY_EXISTS) throw error;
+        await db.command({ collMod: name, ...rules }).catch((e) => {
+          // This database user may not change rules. The app still checks every save itself.
+          if (!NOT_ALLOWED.includes(e?.code)) throw e;
+          console.warn(`The rules of "${name}" were not updated: the database user is not allowed to.`);
+        });
+      }
+    }),
+    db.createCollection('activity').catch((error) => {
+      if (error?.code !== ALREADY_EXISTS) throw error;
+    }),
+  ]);
+  await Promise.all(Object.entries(INDEXES).map(([name, keys]) => db.collection(name).createIndexes(keys.map((key) => ({ key })))));
+  await meta.updateOne({ _id: 'schema' }, { $set: { version: SCHEMA_VERSION } }, { upsert: true });
 }
 
 /** Says what to do for the two usual setup mistakes. */
@@ -93,17 +113,11 @@ function fromDoc<T>(doc: Doc): T {
   return item as T;
 }
 
-async function readAll<T extends Saved>(db: Db, name: string, session?: ClientSession): Promise<T[]> {
-  const docs = await db.collection<Doc>(name).find({}, { session }).toArray();
-  // Oldest first, like the local file.
-  return docs
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-    .map((doc) => fromDoc<T>(doc));
-}
-
-export async function listOnline<T extends Saved>(name: string): Promise<T[]> {
+/** Oldest first, like the local file. */
+export async function findOnline<T extends Saved>(name: string, where: Record<string, string | null>): Promise<T[]> {
   const { db } = await connect();
-  return readAll<T>(db, name);
+  const docs = await db.collection<Doc>(name).find(where).toArray();
+  return docs.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map((doc) => fromDoc<T>(doc));
 }
 
 export async function getOnline<T extends Saved>(name: string, id: string): Promise<T | null> {
@@ -125,19 +139,20 @@ export async function listActivityOnline<T>(
 }
 
 /**
- * Runs `work` on one collection and saves only what it changed, together with the new activity lines:
- * either all of it is saved or none. Every save takes the same lock first, so two saves at the same
- * time (also from two servers) wait for each other instead of overwriting each other.
+ * Runs `work` on one record (or on nothing, for a new one) and saves what it changed together with the new
+ * activity lines: either all of it is saved or none. If someone else changes the same record at the same
+ * moment, MongoDB stops one of the two and it starts again with the newest data, so nothing is overwritten.
  */
 export async function changeOnline<R extends Saved, A extends Saved, T>(
   name: string,
+  id: string | null,
   work: (records: R[], activity: A[]) => T
 ): Promise<T> {
   const { client, db } = await connect();
   return client.withSession((session) =>
     session.withTransaction(async () => {
-      await db.collection<Lock>(LOCK).updateOne({ _id: LOCK }, { $inc: { saves: 1 } }, { session });
-      const records = await readAll<R>(db, name, session);
+      const found = id ? await db.collection<Doc>(name).findOne({ _id: id }, { session }) : null;
+      const records = found ? [fromDoc<R>(found)] : [];
       const before = new Map(records.map((record) => [record.id, JSON.stringify(record)]));
       const activity: A[] = [];
 

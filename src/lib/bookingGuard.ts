@@ -47,13 +47,13 @@ export async function checkLoadUpdate(
   // An open critical / blocking problem stops normal progress (e.g. receiver refused: no normal closeout).
   const movingForward = realIndex(current) >= 0 && stageIndex(next.stage) > realIndex(current);
   if (movingForward) {
-    const open = blockingProblems(((await listRecords('problems')) as Problem[]).filter((p) => p.loadId === id));
+    const open = blockingProblems((await listRecords('problems', { loadId: id })) as Problem[]);
     if (open.length) return { title: 'Sort out the open problem first', reasons: open.map((t) => `Open problem: ${t}`) };
   }
 
   // Invoiced / Paid must match the real invoice: no skipping billing.
   if (movingForward && (next.stage === 'invoiced' || next.stage === 'paid')) {
-    const invoice = ((await listRecords('invoices')) as Invoice[]).find((i) => i.loadId === id);
+    const invoice = ((await listRecords('invoices', { loadId: id })) as Invoice[])[0];
     const state = invoice ? invoiceState(invoice) : null;
     if (next.stage === 'invoiced' && (!state || state === 'draft')) return { title: 'Cannot mark as invoiced', reasons: ['Send the invoice first'] };
     if (next.stage === 'paid' && state !== 'paid') return { title: 'Cannot mark as paid', reasons: ['Record payment in full (with remittance proof) on the invoice first'] };
@@ -62,8 +62,8 @@ export async function checkLoadUpdate(
   const otherLoads = ((await listRecords('loads')) as LoadRecord[]).map((l) => withLoadDefaults(l));
 
   if (enteringBooked) {
-    const brokerRecord = next.brokerId ? ((await listRecords('brokers')) as Broker[]).find((b) => b.id === next.brokerId) : undefined;
-    const carrierRecord = next.carrierId ? ((await listRecords('carriers')) as Carrier[]).find((c) => c.id === next.carrierId) : undefined;
+    const brokerRecord = next.brokerId ? ((await listRecords('brokers', { id: next.brokerId })) as Broker[])[0] : undefined;
+    const carrierRecord = next.carrierId ? ((await listRecords('carriers', { id: next.carrierId })) as Carrier[])[0] : undefined;
     const readiness = carrierRecord ? getCarrierReadiness(withCarrierDefaults(carrierRecord)) : null;
     const reasons = getBookingBlockers({
       load: next,

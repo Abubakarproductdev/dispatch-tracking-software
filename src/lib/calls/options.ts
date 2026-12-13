@@ -52,9 +52,17 @@ const isReefer = (d: CallData) => str(d, 'trailerType') === 'reefer';
 export const SIZE_FIELDS: CallField[] = [
   { key: 'lengthFeet', label: 'Length', type: 'number', unit: 'ft', showIf: (d) => str(d, 'trailerType') !== 'power_only' },
   { key: 'maxPayloadLbs', label: 'Most weight', type: 'number', unit: 'lbs' },
-  { key: 'palletSpaces', label: 'Pallet spaces', type: 'number', showIf: (d) => ['dry_van', 'reefer', 'box_truck', 'sprinter_van'].includes(str(d, 'trailerType')) },
+  { key: 'palletSpaces', label: 'Pallet spaces', type: 'number', showIf: (d) => hasBox(d) },
   { key: 'reeferTempMinF', label: 'Coldest', type: 'number', unit: '°F', showIf: isReefer },
   { key: 'reeferTempMaxF', label: 'Warmest', type: 'number', unit: '°F', showIf: isReefer },
+];
+
+const hasBox = (d: CallData) => ['dry_van', 'reefer', 'box_truck', 'sprinter_van'].includes(str(d, 'trailerType'));
+
+/** Inside size, only for a closed trailer or box. */
+export const INSIDE_FIELDS: CallField[] = [
+  { key: 'interiorWidthIn', label: 'Inside width', type: 'number', unit: 'in', showIf: hasBox },
+  { key: 'interiorHeightIn', label: 'Inside height', type: 'number', unit: 'in', showIf: hasBox },
 ];
 
 export const EQUIPMENT_FIELD: CallField = { key: 'equipmentList', label: 'What do you carry?', type: 'multi', options: [] };

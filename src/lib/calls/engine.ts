@@ -45,7 +45,7 @@ export interface ScriptNode {
   onlyMissing?: boolean;
   skipIf?: (d: CallData, ctx: ScriptContext) => boolean;
   /** Something to look at or tick for this question. */
-  panel?: 'documents' | 'rate' | 'recap' | 'miles' | 'fmcsa' | 'fee';
+  panel?: 'rate' | 'recap' | 'miles' | 'fmcsa';
   /** The call ends here, with this result. */
   end?: CallOutcome;
 }

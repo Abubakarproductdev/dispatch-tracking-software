@@ -12,6 +12,8 @@ import type { Truck } from '@/types/fleet';
 import type { LoadRecord } from '@/types/loadRecord';
 import { applyToCarrier, applyToTruck, dataFromProfile, findSameCarrier, mentionsTruck, newTruckFor, type CallStamp } from './carrierFromCall';
 import { str } from './engine';
+import { NEW_CARRIER_SHEET } from './newCarrier';
+import { carryOver } from './sheet';
 import { OUTCOME_LABELS, finishProblems } from './outcomes';
 
 /** Something the dispatcher has to fix. Shown as it is. */
@@ -26,12 +28,9 @@ export interface StartCall {
   dispatcher?: string;
 }
 
-const allCalls = async () => (await listRecords('calls')) as CallRecord[];
-
 export async function startCall(input: StartCall): Promise<CallRecord> {
   const now = new Date().toISOString();
-  const calls = await allCalls();
-  const open = calls.filter((c) => c.status === 'in_progress' && c.kind === input.kind);
+  const open = (await listRecords('calls', { kind: input.kind, status: 'in_progress' })) as CallRecord[];
 
   // Opening the page again continues the same call instead of starting a copy.
   if (input.kind === 'broker') {
@@ -72,7 +71,7 @@ export async function startCall(input: StartCall): Promise<CallRecord> {
   };
 
   if (input.followUpOf) {
-    const before = calls.find((c) => c.id === input.followUpOf);
+    const [before] = (await listRecords('calls', { id: input.followUpOf })) as (CallRecord | undefined)[];
     if (!before) throw new CallError('The earlier call was deleted. Start a new call.');
     fields.carrierId = before.carrierId;
     fields.truckId = before.truckId;
@@ -80,6 +79,7 @@ export async function startCall(input: StartCall): Promise<CallRecord> {
     fields.data = { ...before.data };
     delete fields.data.followUpAt;
     fields.title = before.title;
+    if (input.kind === 'new_carrier') fields.path = carryOver(NEW_CARRIER_SHEET, before.path);
   }
   if (input.kind === 'old_carrier') {
     if (!fields.carrierId) throw new CallError('Pick the carrier first.');
@@ -145,7 +145,7 @@ export async function finishCall(id: string, fields: Record<string, unknown>, to
 
     if (mentionsTruck(call.data)) {
       const unit = str(call.data, 'unitNumber').trim().toLowerCase();
-      const trucks = ((await listRecords('trucks')) as Truck[]).filter((t) => t.carrierId === record.id);
+      const trucks = (await listRecords('trucks', { carrierId: record.id })) as Truck[];
       const known = trucks.find((t) => unit && t.unitNumber?.trim().toLowerCase() === unit) ?? (!unit && trucks.length === 1 ? trucks[0] : undefined);
       const truck = applyToTruck(known ? withTruckDefaults(known) : newTruckFor(record.id), call.data, stamp);
       const t = known ? await updateRecord('trucks', known.id, { ...truck }, why) : await createRecord('trucks', { ...truck }, why);
@@ -213,7 +213,7 @@ export async function finishCall(id: string, fields: Record<string, unknown>, to
     `Call finished: ${OUTCOME_LABELS[outcome]} (by ${stamp.by})`
   )) as CallRecord;
   if (call.followUpOf) {
-    const before = (await allCalls()).find((c) => c.id === call.followUpOf);
+    const [before] = (await listRecords('calls', { id: call.followUpOf })) as (CallRecord | undefined)[];
     if (before && !before.followUpDone) await updateRecord('calls', before.id, { followUpDone: true }, `Called back (by ${stamp.by})`);
   }
   if (saved.length === 0) saved.push('Saved the call and your notes.');

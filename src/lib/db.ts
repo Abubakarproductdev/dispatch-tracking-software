@@ -11,7 +11,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { COLLECTIONS, type CollectionName } from './collections';
-import { changeOnline, getOnline, listActivityOnline, listOnline, usesOnlineDb } from './onlineDb';
+import { changeOnline, findOnline, getOnline, listActivityOnline, usesOnlineDb } from './onlineDb';
+import { schemaProblems } from './schema';
 
 export { COLLECTIONS, isCollectionName, type CollectionName } from './collections';
 
@@ -59,6 +60,19 @@ export class RecordNotFoundError extends Error {
     super(`No record with id "${id}" in ${collection}.`);
     this.name = 'RecordNotFoundError';
   }
+}
+
+/** Thrown when the data does not fit the schema (schema.ts). Nothing is saved then. */
+export class InvalidRecordError extends Error {
+  constructor(collection: CollectionName, problems: string[]) {
+    super(`This cannot be saved in ${collection}: ${problems.join(', ')}.`);
+    this.name = 'InvalidRecordError';
+  }
+}
+
+function checkFields(collection: CollectionName, fields: RecordFields): void {
+  const problems = schemaProblems(collection, fields);
+  if (problems.length) throw new InvalidRecordError(collection, problems);
 }
 
 // ---------------------------------------------------------------------------
@@ -133,19 +147,21 @@ async function swapIn(from: string, to: string): Promise<void> {
   }
 }
 
-// Changes run one after another, never at the same time, so two saves cannot overwrite each other.
+// Changes to the file run one after another, never at the same time, so two saves cannot overwrite each other.
 let queue: Promise<unknown> = Promise.resolve();
 
-function change<T>(collection: CollectionName, work: (db: Database) => T): Promise<T> {
+/** `id` is the record that is changed, or null for a new one. */
+async function change<T>(collection: CollectionName, id: string | null, work: (db: Database) => T): Promise<T> {
+  if (usesOnlineDb()) {
+    // MongoDB handles saves at the same time by itself.
+    return changeOnline<DbRecord, ActivityEntry, T>(collection, id, (records, activity) => {
+      const db = emptyDatabase();
+      db.records[collection] = records;
+      db.activity = activity;
+      return work(db);
+    });
+  }
   const run = async () => {
-    if (usesOnlineDb()) {
-      return changeOnline<DbRecord, ActivityEntry, T>(collection, (records, activity) => {
-        const db = emptyDatabase();
-        db.records[collection] = records;
-        db.activity = activity;
-        return work(db);
-      });
-    }
     const db = await readDatabase();
     const result = work(db);
     await writeDatabase(db);
@@ -199,10 +215,11 @@ function logActivity(
 // Public functions used by the API routes
 // ---------------------------------------------------------------------------
 
-export async function listRecords(collection: CollectionName): Promise<DbRecord[]> {
-  if (usesOnlineDb()) return listOnline<DbRecord>(collection);
+/** Records, oldest first. `where` keeps only the ones with exactly these values, e.g. {carrierId: "…"}. */
+export async function listRecords(collection: CollectionName, where: Record<string, string | null> = {}): Promise<DbRecord[]> {
+  if (usesOnlineDb()) return findOnline<DbRecord>(collection, where);
   const db = await readDatabase();
-  return db.records[collection];
+  return db.records[collection].filter((r) => Object.entries(where).every(([field, value]) => (r[field] ?? null) === value));
 }
 
 export async function getRecord(collection: CollectionName, id: string): Promise<DbRecord> {
@@ -213,12 +230,13 @@ export async function getRecord(collection: CollectionName, id: string): Promise
   return record;
 }
 
-export function createRecord(
+export async function createRecord(
   collection: CollectionName,
   fields: RecordFields,
   reason?: string | null
 ): Promise<DbRecord> {
-  return change(collection, (db) => {
+  checkFields(collection, fields);
+  return change(collection, null, (db) => {
     const at = nowUtc();
     const record: DbRecord = {
       ...withoutSystemFields(fields),
@@ -244,7 +262,7 @@ export function createRecord(
 }
 
 /** Updates only the fields you send. Fields set to `null` are cleared. Nothing is logged if nothing changed. */
-export function updateRecord(
+export async function updateRecord(
   collection: CollectionName,
   id: string,
   fields: RecordFields,
@@ -252,7 +270,8 @@ export function updateRecord(
   /** `quiet` is only for autosaving a call while it is going on: the finished call is what goes in the log. */
   options: { quiet?: boolean } = {}
 ): Promise<DbRecord> {
-  return change(collection, (db) => {
+  checkFields(collection, fields);
+  return change(collection, id, (db) => {
     const list = db.records[collection];
     const index = list.findIndex((r) => r.id === id);
     if (index === -1) throw new RecordNotFoundError(collection, id);
@@ -289,7 +308,7 @@ export function deleteRecord(
   id: string,
   reason?: string | null
 ): Promise<DbRecord> {
-  return change(collection, (db) => {
+  return change(collection, id, (db) => {
     const list = db.records[collection];
     const index = list.findIndex((r) => r.id === id);
     if (index === -1) throw new RecordNotFoundError(collection, id);

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { DOCUMENT_LABELS } from '@/lib/carrierReadiness';
 import { ALWAYS_DOCS, DEPENDS_DOCS, suggestedDocs } from '@/lib/calls/carrierFromCall';
 import { list, str } from '@/lib/calls/engine';
+import { sendVia } from '@/lib/calls/newCarrier';
 import type { CallData } from '@/types/call';
 import type { CarrierDocumentType } from '@/types/carrier';
 import { chipClass } from './CallFieldInput';
@@ -12,23 +13,18 @@ import { chipClass } from './CallFieldInput';
 export function AskDocuments({ data, onData, company, me }: { data: CallData; onData: (patch: CallData) => void; company: string; me: string }) {
   const [copied, setCopied] = useState('');
   const [all, setAll] = useState(false);
-  const started = data.docsRequested !== undefined;
-  const picked = (started ? list(data, 'docsRequested') : suggestedDocs(data)) as CarrierDocumentType[];
+  const picked = (data.docsRequested !== undefined ? list(data, 'docsRequested') : suggestedDocs(data)) as CarrierDocumentType[];
   const needed = suggestedDocs(data);
   const toggle = (t: CarrierDocumentType) => onData({ docsRequested: picked.includes(t) ? picked.filter((x) => x !== t) : [...picked, t] });
 
-  // Asking the question means asking for these, so they are written down right away.
-  useEffect(() => {
-    if (!started) onData({ docsRequested: picked });
-  });
-
+  const via = sendVia(data);
   const message = [
     `Hi ${str(data, 'ownerName') || 'there'},`,
     '',
-    `Thanks for your time today. To start finding loads for ${str(data, 'companyName') || 'your company'}, please reply to this email with:`,
+    `Thanks for your time today. To start finding loads for ${str(data, 'companyName') || 'your company'}, please send me:`,
     ...picked.map((t) => `- ${DOCUMENT_LABELS[t]}`),
     '',
-    'Please send private papers by email only, not by text. We share them only with brokers for loads you approve.',
+    'We share them only with brokers for loads you approve.',
     '',
     'Thank you,',
     [me, company].filter(Boolean).join(', '),
@@ -47,7 +43,7 @@ export function AskDocuments({ data, onData, company, me }: { data: CallData; on
         onClick={() => navigator.clipboard.writeText(message).then(() => setCopied('Copied'), () => setCopied('Could not copy'))}
         className="min-h-[44px] px-2 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300"
       >
-        {copied || 'Copy email'}
+        {copied || { text: 'Copy text message', whatsapp: 'Copy WhatsApp message', email: 'Copy email', '': 'Copy message' }[via]}
       </button>
     </div>
   );

@@ -22,7 +22,7 @@ export interface CarrierReadiness {
 export type DocumentRequirement = 'required' | 'optional' | 'not_applicable';
 
 export const DOCUMENT_LABELS: Record<CarrierDocumentType, string> = {
-  mc_certificate: 'MC authority certificate',
+  mc_certificate: 'MC letter',
   coi: 'Certificate of Insurance (COI)',
   w9: 'W-9 form',
   voided_check: 'Voided check (carrier bank details)',
@@ -31,7 +31,7 @@ export const DOCUMENT_LABELS: Record<CarrierDocumentType, string> = {
   boc3: 'BOC-3 (process agent filing)',
   hazmat_permit: 'Hazmat permit',
   liquor_permit: 'Liquor permit',
-  dot_registration: 'USDOT registration (MCS-150)',
+  dot_registration: 'DOT letter',
   drivers_license: 'Driver’s license',
 };
 
@@ -66,7 +66,7 @@ export function documentRequirement(
       return carrier.operatingScope === 'intrastate' ? 'not_applicable' : 'required';
     case 'coi':
     case 'w9':
-    case 'dispatch_agreement':
+    case 'dot_registration':
       return 'required';
     case 'voided_check':
       // Broker pays the carrier directly only when there is no factoring company.
@@ -74,7 +74,7 @@ export function documentRequirement(
     case 'noa':
       return carrier.usesFactoring === 'yes' ? 'required' : carrier.usesFactoring === 'no' ? 'not_applicable' : 'optional';
     case 'boc3':
-    case 'dot_registration':
+    case 'dispatch_agreement':
     case 'drivers_license':
       return 'optional';
     case 'hazmat_permit':
@@ -190,7 +190,7 @@ export function getCarrierReadiness(
 
 function shortLabel(type: CarrierDocumentType): string {
   const short: Record<CarrierDocumentType, string> = {
-    mc_certificate: 'MC certificate',
+    mc_certificate: 'MC letter',
     coi: 'COI',
     w9: 'W-9',
     voided_check: 'Voided check',
@@ -199,7 +199,7 @@ function shortLabel(type: CarrierDocumentType): string {
     boc3: 'BOC-3',
     hazmat_permit: 'Hazmat permit',
     liquor_permit: 'Liquor permit',
-    dot_registration: 'DOT registration',
+    dot_registration: 'DOT letter',
     drivers_license: 'Driver’s license',
   };
   return short[type];

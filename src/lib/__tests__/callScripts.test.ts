@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkScript, isSkipped, landOn, nextNode, textOf, visibleFields, applyAnswer } from '../calls/engine';
-import { NEW_CARRIER_SCRIPT } from '../calls/newCarrier';
+import { applyAnswer, checkScript, nextNode, textOf } from '../calls/engine';
+import { NEW_CARRIER_SHEET, PERSON_FIELDS, sendVia } from '../calls/newCarrier';
+import { activeQuestions, allQuestions, answerText, carryOver, chooseReply, pickedReply, sayText, sheetSummary, suggestedOutcome, type SheetState } from '../calls/sheet';
 import { OLD_CARRIER_SCRIPT } from '../calls/oldCarrier';
 import { BROKER_SCRIPT } from '../calls/broker';
 import { applyToDraft, dataFromDraft, isLoadField } from '../calls/brokerFields';
@@ -14,13 +15,12 @@ import { fieldOptions, EQUIPMENT_FIELD, SIZE_FIELDS } from '../calls/options';
 const ctx = { me: 'Sam', company: 'Test Dispatch', fee: '[your fee]', myPhone: '[your phone]', currentLoad: '' };
 
 test('every question leads somewhere and every path can end', () => {
-  assert.deepEqual(checkScript(NEW_CARRIER_SCRIPT), []);
   assert.deepEqual(checkScript(OLD_CARRIER_SCRIPT), []);
   assert.deepEqual(checkScript(BROKER_SCRIPT), []);
 });
 
 test('every question is short, so the call screen stays simple', () => {
-  for (const s of [NEW_CARRIER_SCRIPT, OLD_CARRIER_SCRIPT, BROKER_SCRIPT]) {
+  for (const s of [OLD_CARRIER_SCRIPT, BROKER_SCRIPT]) {
     for (const n of Object.values(s.nodes)) {
       const say = textOf(n.say, {}, { ...ctx, carrier: 'ABC', mc: '1', location: '', ask: 'I need $2,000 all in.' });
       assert.ok(say.split(' ').length <= 30, `${n.id} is too long: ${say}`);
@@ -30,23 +30,74 @@ test('every question is short, so the call screen stays simple', () => {
   }
 });
 
-test('answers lead to their own next question', () => {
-  const s = NEW_CARRIER_SCRIPT;
-  assert.equal(nextNode(s, 'authority', 'own', {}, ctx), 'scope');
-  assert.equal(nextNode(s, 'authority', 'leased', {}, ctx), 'leased');
-  assert.equal(nextNode(s, 'authority', 'none', {}, ctx), 'no_mc');
-  assert.equal(nextNode(s, 'authority', 'dont_know', {}, ctx), 'authority'); // explained, then asked again
-  assert.equal(applyAnswer(s, 'authority', 'new', {}).authorityAge, 'Less than 3 months');
+test('old carrier: answers lead to their own next question', () => {
+  assert.equal(nextNode(OLD_CARRIER_SCRIPT, 'open', 'yes', {}, ctx), 'current');
+  assert.equal(nextNode(OLD_CARRIER_SCRIPT, 'open', 'driving', {}, ctx), 'callback');
+  assert.equal(applyAnswer(OLD_CARRIER_SCRIPT, 'available', 'now', {}).loaded, 'empty');
 });
 
-test('captured details are never asked twice', () => {
-  const s = NEW_CARRIER_SCRIPT;
-  const known = { companyName: 'ABC', dbaName: 'ABC', ownerName: 'Al', phone: '1', mcNumber: '1', dotNumber: '2', authorityResult: 'active', operatingType: 'owner_operator' };
-  assert.equal(landOn(s, 'ob_company', known, ctx), 'ob_truck');
-  assert.equal(isSkipped(s.nodes.scope, { operatingScope: 'intrastate' }, ctx), true);
-  assert.deepEqual(visibleFields(s.nodes.ob_contact, { email: 'x' }, { email: 'x' }).map((f) => f.key), ['phone', 'commPreference']);
-  // A field being typed now stays on screen.
-  assert.ok(visibleFields(s.nodes.ob_contact, { email: 'x' }, {}).some((f) => f.key === 'email'));
+const sheet = NEW_CARRIER_SHEET;
+const start: SheetState = { data: {}, path: [] };
+const pick = (s: SheetState, q: string, r: string | null) => chooseReply(sheet, s, q, r, 'now');
+
+test('new carrier: the main questions come in the order they are asked', () => {
+  const order = sheet.map((q) => q.id);
+  assert.equal(order.indexOf('has_dispatcher'), order.indexOf('has_truck') + 1);
+  assert.equal(order.at(-1), 'numbers'); // MC number at the end
+  assert.ok(order.indexOf('mc_age') < order.indexOf('dot'));
+});
+
+test('new carrier: every question is short, has its own id, and can be answered', () => {
+  const all = allQuestions(sheet);
+  assert.equal(new Set(all.map((q) => q.id)).size, all.length);
+  for (const q of all) {
+    assert.ok(q.replies?.length || q.fields?.length, `${q.id} cannot be answered`);
+    for (const say of [q.say, ...(q.replies ?? []).map((r) => r.say)]) assert.ok(sayText(say, {}, ctx).split(' ').length <= 30, `${q.id} is too long`);
+  }
+  assert.deepEqual(PERSON_FIELDS.map((f) => f.key), ['ownerName', 'phone']);
+});
+
+test('new carrier: a changed answer leaves nothing of the old one behind', () => {
+  let s = pick(start, 'mc_age', 'leased');
+  s = { ...s, data: { ...s.data, leasedToCompany: 'XYZ', companyName: 'ABC' } };
+  s = pick(s, 'leased_ok', 'no');
+  assert.equal(suggestedOutcome(sheet, s), 'not_qualified');
+  s = pick(s, 'mc_age', 'new');
+  assert.deepEqual(s.data, { companyName: 'ABC', authorityOwner: 'own', authorityAge: 'Less than 3 months' });
+  assert.deepEqual(s.path.map((p) => p.nodeId), ['mc_age']);
+  assert.equal(suggestedOutcome(sheet, s), 'onboarding_started');
+  assert.deepEqual(pick(s, 'mc_age', null), { path: [], data: { companyName: 'ABC' } });
+});
+
+test('new carrier: follow-up questions only count for the picked reply', () => {
+  const s = pick(start, 'has_dispatcher', 'yes');
+  const active = activeQuestions(sheet, s.path).map((q) => q.id);
+  assert.ok(active.includes('dispatcher_happy') && !active.includes('finds_loads'));
+  assert.equal(answerText(sheet.find((q) => q.id === 'has_dispatcher')!, pick(s, 'dispatcher_happy', 'no')), 'Yes, Not really');
+});
+
+test('new carrier: the papers are sent the way the carrier wants to be reached', () => {
+  const docs = sheet.find((q) => q.id === 'docs')!;
+  assert.match(sayText(docs.say, { commPreference: 'text' }, ctx), /text you/);
+  assert.match(sayText(docs.say, { commPreference: 'whatsapp' }, ctx), /WhatsApp/);
+  assert.match(sayText(docs.say, { commPreference: 'email' }, ctx), /email you/);
+  assert.equal(sendVia({ commPreference: 'call' }), '');
+  assert.equal(sendVia({ commPreference: 'call', docsVia: 'text' }), 'text');
+  assert.equal(sendVia({ commPreference: 'text', docsVia: 'email' }), 'text');
+});
+
+test('new carrier: the papers are COI, W-9, MC letter and DOT letter, never the dispatch agreement', () => {
+  assert.deepEqual(suggestedDocs({}), ['coi', 'w9', 'mc_certificate', 'dot_registration']);
+  assert.ok(!suggestedDocs({ operatingScope: 'intrastate' }).includes('mc_certificate'));
+  assert.deepEqual(pick(start, 'docs', 'today').data.docsRequested, ['coi', 'w9', 'mc_certificate', 'dot_registration']);
+});
+
+test('new carrier: calling again keeps the answers but not the goodbye', () => {
+  const s = pick(pick(pick(start, 'open', 'driving'), 'has_truck', 'yes'), 'interest', 'think');
+  const path = carryOver(sheet, s.path);
+  assert.deepEqual(path.map((p) => p.nodeId), ['has_truck']);
+  assert.equal(pickedReply(sheet[0], path), null);
+  assert.deepEqual(sheetSummary(sheet, { data: {}, path }), ['Has a truck: Yes']);
 });
 
 test('equipment questions depend on the trailer', () => {
