@@ -113,7 +113,7 @@ const documents: Shape<DocumentFields> = {
 };
 
 const calls: Shape<CallFields> = {
-  kind: oneOf('new_carrier', 'old_carrier', 'broker'), status: oneOf('in_progress', 'done'), title: text,
+  kind: oneOf('cold_call', 'new_carrier', 'old_carrier', 'broker'), status: oneOf('in_progress', 'done'), title: text,
   carrierId: ref('carriers'), truckId: ref('trucks'), brokerId: ref('brokers'), loadId: ref('loads'),
   draftId: textOrEmpty, draft: groupOrEmpty, dispatcher: text, data: group, path: list, currentNode: textOrEmpty,
   outcome: oneOfOrEmpty(

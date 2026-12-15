@@ -130,7 +130,7 @@ test('a new carrier call fills the carrier and the truck, and only what was answ
 });
 
 test('the same MC or DOT number is never saved twice', () => {
-  const list = [{ mcNumber: 'MC-00123', dotNumber: '' }];
+  const list = [{ mcNumber: 'MC-00123', dotNumber: '', phone: '' }];
   assert.equal(findSameCarrier(list, { mcNumber: 'mc 123' }), list[0]);
   assert.equal(findSameCarrier(list, { companyName: 'ABC' }), null);
 });

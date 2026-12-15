@@ -81,7 +81,7 @@ export function buildDashboard(
     .filter((c) => Date.parse(c.followUpAt!) - now < 12 * HOUR)
     .map((c) => {
       const at = Date.parse(c.followUpAt!);
-      return { id: c.id, title: c.title, detail: at <= now ? `was due ${soonText(at)}` : `at ${soonText(at)}`, href: c.kind === 'broker' ? '/call-desk/brokers' : '/call-desk/carriers', urgent: at <= now };
+      return { id: c.id, title: c.title, detail: at <= now ? `was due ${soonText(at)}` : `at ${soonText(at)}`, href: c.kind === 'broker' ? '/call-desk/brokers' : c.kind === 'cold_call' ? '/cold-call' : '/call-desk/carriers', urgent: at <= now };
     });
 
   // Steps of a load that are past their time, or that someone marked as needing attention.

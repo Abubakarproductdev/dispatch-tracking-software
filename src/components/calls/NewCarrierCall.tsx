@@ -8,12 +8,13 @@ import { useYourName } from '@/components/ui/useYourName';
 import { hasValue, str, type CallField, type ScriptContext } from '@/lib/calls/engine';
 import { NEW_CARRIER_SHEET, PERSON_FIELDS } from '@/lib/calls/newCarrier';
 import { NEEDS_FOLLOW_UP, OUTCOMES, OUTCOME_LABELS, finishProblems } from '@/lib/calls/outcomes';
-import { answerText, chooseReply, pickedReply, sayText, shownFields, suggestedOutcome, type SheetQuestion, type SheetState } from '@/lib/calls/sheet';
+import { answerText, chooseReply, pickedReply, sayText, suggestedOutcome, type SheetQuestion, type SheetState } from '@/lib/calls/sheet';
 import type { CallData, CallFields, CallOutcome, CallRecord } from '@/types/call';
 import { AskDocuments } from './AskDocuments';
-import { CallFieldInput, chipClass } from './CallFieldInput';
+import { chipClass } from './CallFieldInput';
 import { FmcsaLink } from './FmcsaLink';
 import { MyDetails } from './MyDetails';
+import { FieldGrid, QuestionBody } from './SheetParts';
 import { useCallSettings } from './callSettings';
 import { useAutosave } from './useAutosave';
 
@@ -87,52 +88,18 @@ export function NewCarrierCall({
 
   if (needsDetails) return <MyDetails onDone={() => setNeedsDetails(false)} />;
 
-  const fieldGrid = (prefix: string, fields: CallField[]) =>
-    fields.length > 0 && (
-      <div className="grid gap-4 sm:grid-cols-2">
-        {fields.map((f) => (
-          <CallFieldInput key={f.key} idPrefix={prefix} field={f} data={data} hideLabel={fields.length === 1 && f.type !== 'datetime'} onChange={(v) => setData({ [f.key]: v })} />
-        ))}
-      </div>
-    );
-
-  const body = (mainId: string, q: SheetQuestion): ReactNode => {
-    const reply = pickedReply(q, path);
-    return (
-      <div className="space-y-4">
-        {q.panel === 'fee' && needsFee && (
-          <div>
-            <label htmlFor="call-fee" className="mb-1.5 block text-sm font-medium">Your fee</label>
-            <input id="call-fee" value={settings.fee} onChange={(e) => setSettings({ ...settings, fee: e.target.value })} className={inputClassName} />
-          </div>
-        )}
-        {q.panel === 'fmcsa' && <FmcsaLink />}
-        {q.panel === 'documents' && <AskDocuments data={data} onData={setData} company={settings.company} me={yourName} />}
-        {fieldGrid(q.id, shownFields(q.fields, data))}
-        {q.replies && (
-          <div role="group" aria-label={sayText(q.say, data, ctx)} className="flex flex-wrap gap-2">
-            {q.replies.map((r) => (
-              <button key={r.id} type="button" aria-pressed={reply?.id === r.id} onClick={() => choose(mainId, q, r.id)} className={`${chipClass(reply?.id === r.id)} min-h-[44px]`}>
-                {r.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {reply && (
-          <div aria-live="polite" className="space-y-4 empty:hidden">
-            {reply.say && <p className="text-base font-medium text-blue-800 dark:text-blue-300">{sayText(reply.say, data, ctx)}</p>}
-            {fieldGrid(`${q.id}-${reply.id}`, shownFields(reply.fields, data))}
-            {reply.ask?.map((f) => (
-              <div key={f.id} className="space-y-3 border-l-2 border-slate-200 pl-4 dark:border-slate-700">
-                <h3 className="text-base font-semibold">{sayText(f.say, data, ctx)}</h3>
-                {body(mainId, f)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
+  const panel = (q: SheetQuestion): ReactNode => (
+    <>
+      {q.panel === 'fee' && needsFee && (
+        <div>
+          <label htmlFor="call-fee" className="mb-1.5 block text-sm font-medium">Your fee</label>
+          <input id="call-fee" value={settings.fee} onChange={(e) => setSettings({ ...settings, fee: e.target.value })} className={inputClassName} />
+        </div>
+      )}
+      {q.panel === 'fmcsa' && <FmcsaLink />}
+      {q.panel === 'documents' && <AskDocuments data={data} onData={setData} company={settings.company} me={yourName} />}
+    </>
+  );
 
   const allOpen = ids.every((id) => open.includes(id));
   const warn = warning(str(data, 'phone'));
@@ -141,7 +108,7 @@ export function NewCarrierCall({
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold">New carrier</h1>
         {warn && <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">{warn}</p>}
-        {fieldGrid('person', PERSON_FIELDS)}
+        <FieldGrid prefix="person" fields={PERSON_FIELDS} data={data} onData={setData} />
       </div>
 
       <div>
@@ -173,7 +140,7 @@ export function NewCarrierCall({
                   </button>
                 </h2>
                 <div id={`q-${q.id}`} hidden={!isOpen} className="px-4 pb-5 sm:pl-13">
-                  {isOpen && body(q.id, q)}
+                  {isOpen && <QuestionBody q={q} tools={{ state, ctx, onData: setData, onChoose: (asked, replyId) => choose(q.id, asked, replyId), panel }} />}
                 </div>
               </li>
             );
@@ -196,7 +163,7 @@ export function NewCarrierCall({
             </button>
           ))}
         </div>
-        {outcome && NEEDS_FOLLOW_UP.includes(outcome) && fieldGrid('end', [FOLLOW_UP])}
+        {outcome && NEEDS_FOLLOW_UP.includes(outcome) && <FieldGrid prefix="end" fields={[FOLLOW_UP]} data={data} onData={setData} />}
         {error && <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">{error}</p>}
         <button type="button" disabled={saving || !outcome} onClick={finish} className="min-h-[48px] rounded-lg bg-blue-600 px-6 text-base font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50">
           {saving ? 'Saving…' : 'Save call'}

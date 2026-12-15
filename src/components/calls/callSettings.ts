@@ -7,6 +7,8 @@ export interface CallSettings {
   company: string;
   fee: string;
   myPhone: string;
+  /** Where the dispatcher calls from. */
+  place: string;
 }
 
 const KEY = 'dispatch_desk_call_settings_v1';
@@ -14,7 +16,7 @@ const noSubscribe = () => () => undefined;
 const read = () => (typeof window === 'undefined' ? '' : (window.localStorage.getItem(KEY) ?? ''));
 
 const parse = (raw: string): CallSettings => {
-  const empty = { company: '', fee: '', myPhone: '' };
+  const empty = { company: '', fee: '', myPhone: '', place: '' };
   try {
     return { ...empty, ...(JSON.parse(raw || '{}') as Partial<CallSettings>) };
   } catch {

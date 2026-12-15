@@ -200,7 +200,7 @@ export function CarrierForm({ value, onChange, readiness, showNameError }: Carri
             label="Where we stand"
             value={profile.relationship}
             onChange={(relationship) => setProfile({ relationship })}
-            options={[{ value: 'unknown', label: 'Unknown' }, { value: 'onboarding', label: 'Getting set up' }, { value: 'active', label: 'Working with us' }, { value: 'inactive', label: 'Not working with us' }]}
+            options={[{ value: 'unknown', label: 'Unknown' }, { value: 'lead', label: 'Cold call, not set up yet' }, { value: 'onboarding', label: 'Getting set up' }, { value: 'active', label: 'Working with us' }, { value: 'inactive', label: 'Not working with us' }]}
           />
           <SelectField
             id="carrier-operatingType"

@@ -33,7 +33,7 @@ export interface CarrierDocument {
 export type OperatingType = 'unknown' | 'owner_operator' | 'small_fleet' | 'company_driver' | 'other';
 export type CommPreference = 'unknown' | 'call' | 'text' | 'whatsapp' | 'email';
 /** Where we stand with this carrier. */
-export type Relationship = 'unknown' | 'onboarding' | 'active' | 'inactive';
+export type Relationship = 'unknown' | 'lead' | 'onboarding' | 'active' | 'inactive';
 
 /** What the carrier told us on calls. Empty text = unknown. */
 export interface CarrierProfile {

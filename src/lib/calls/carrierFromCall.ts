@@ -7,6 +7,7 @@ import type { Carrier, CarrierDocumentType, CarrierFields } from '@/types/carrie
 import type { Truck, TruckAvailability, TruckFields } from '@/types/fleet';
 import type { EquipmentType } from '@/types/load';
 import { hasValue, list, str } from './engine';
+import { samePhone } from './outcomes';
 
 const num = (d: CallData, key: string): number | null => {
   const t = str(d, key).trim().replace(/,/g, '');
@@ -86,7 +87,11 @@ export function applyToCarrier(carrier: CarrierFields, d: CallData, stamp: CallS
     str(d, 'decisionMaker') && `Decides about loads: ${str(d, 'decisionMaker')}`,
     str(d, 'docsMissing') && `Papers they do not have yet: ${str(d, 'docsMissing')}`,
     str(d, 'painPoint') && `Hardest part of finding loads: ${str(d, 'painPoint')}`,
-  ].filter(Boolean);
+    str(d, 'hoursOnLoads') && `Hours a week finding loads: ${str(d, 'hoursOnLoads')}`,
+    str(d, 'dispatcherProblem') && `Problem with their dispatcher: ${str(d, 'dispatcherProblem')}`,
+    str(d, 'concern') && `Thinking about: ${str(d, 'concern')}`,
+    str(d, 'doNotCall') === 'yes' && 'Asked us not to call again',
+  ].filter((line): line is string => Boolean(line) && !c.notes.includes(line as string)); // calling again does not note it twice
   if (extra.length) c.notes = addNote(c.notes, `${stamp.today}: ${extra.join('. ')}`);
   return c;
 }
@@ -148,11 +153,17 @@ export function applyToTruck(truck: TruckFields, d: CallData, stamp: CallStamp):
 export const mentionsTruck = (d: CallData): boolean =>
   ['unitNumber', 'truckType', 'trailerType', 'lengthFeet', 'maxPayloadLbs', 'equipmentList', 'location', 'availableAt'].some((k) => hasValue(d[k]));
 
-/** An already saved carrier with the same MC or DOT number, so no carrier is saved twice. */
-export function findSameCarrier<C extends Pick<CarrierFields, 'mcNumber' | 'dotNumber'>>(carriers: C[], d: CallData): C | null {
+/**
+ * An already saved carrier with the same MC or DOT number, so no carrier is saved twice.
+ * The same phone number also counts, unless the MC or DOT numbers show that it is another company.
+ */
+export function findSameCarrier<C extends Pick<CarrierFields, 'mcNumber' | 'dotNumber' | 'phone'>>(carriers: C[], d: CallData): C | null {
   const mc = normalizeMc(str(d, 'mcNumber'));
   const dot = normalizeMc(str(d, 'dotNumber'));
-  return carriers.find((c) => (dot && normalizeMc(c.dotNumber ?? '') === dot) || (mc && normalizeMc(c.mcNumber ?? '') === mc)) ?? null;
+  const byNumber = carriers.find((c) => (dot && normalizeMc(c.dotNumber ?? '') === dot) || (mc && normalizeMc(c.mcNumber ?? '') === mc));
+  if (byNumber) return byNumber;
+  const other = (mine: string, theirs: string) => Boolean(mine && theirs && mine !== theirs);
+  return carriers.find((c) => samePhone(c.phone, d.phone) && !other(mc, normalizeMc(c.mcNumber ?? '')) && !other(dot, normalizeMc(c.dotNumber ?? ''))) ?? null;
 }
 
 /** What we already know, so a check-in call never asks it again from zero. */

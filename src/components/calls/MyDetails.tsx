@@ -13,6 +13,7 @@ export function MyDetails({ onDone }: { onDone: () => void }) {
     ['my-company', 'Your company', settings.company, (v) => setSettings({ ...settings, company: v })],
     ['my-phone', 'Your phone', settings.myPhone, (v) => setSettings({ ...settings, myPhone: v })],
     ['my-fee', 'Your fee', settings.fee, (v) => setSettings({ ...settings, fee: v })],
+    ['my-place', 'Your city or country', settings.place, (v) => setSettings({ ...settings, place: v })],
   ];
   return (
     <form

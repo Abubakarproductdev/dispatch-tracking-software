@@ -1,7 +1,7 @@
 import type { DbRecord } from '@/lib/db';
 import type { LoadDraft } from '@/types/load';
 
-export type CallKind = 'new_carrier' | 'old_carrier' | 'broker';
+export type CallKind = 'cold_call' | 'new_carrier' | 'old_carrier' | 'broker';
 
 /** Everything answered on the call, by field key. Lists are used for "pick all that apply". */
 export type CallValue = string | string[];

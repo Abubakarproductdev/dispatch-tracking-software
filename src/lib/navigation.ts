@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Package,
   Phone,
+  PhoneOutgoing,
   Receipt,
   TriangleAlert,
   Truck,
@@ -38,6 +39,14 @@ export const NAV_ITEMS: NavItem[] = [
     main: true,
     planStep: 0,
     summary: 'Guided calls with carriers and brokers.',
+  },
+  {
+    href: '/cold-call',
+    label: 'Cold Call',
+    icon: PhoneOutgoing,
+    main: true,
+    planStep: 0,
+    summary: 'A short script for calling a carrier for the first time.',
   },
   {
     href: '/loads',

@@ -1,23 +1,27 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { autosaveCall, fetchRecord, fetchRecords, finishCall } from '@/lib/api';
-import { callSummary, hasValue, str } from '@/lib/calls/engine';
+import { autosaveCall, fetchRecord, fetchRecords, finishCall, startCall } from '@/lib/api';
+import { COLD_SHEET } from '@/lib/calls/coldCall';
+import { callSummary, hasValue } from '@/lib/calls/engine';
 import { NEW_CARRIER_SHEET } from '@/lib/calls/newCarrier';
 import { sheetSummary } from '@/lib/calls/sheet';
 import { OLD_CARRIER_SCRIPT } from '@/lib/calls/oldCarrier';
-import { OUTCOME_LABELS, earlierCall } from '@/lib/calls/outcomes';
+import { OUTCOME_LABELS, phoneWarning } from '@/lib/calls/outcomes';
 import { BROKER_SCRIPT } from '@/lib/calls/broker';
 import { routeSummary } from '@/lib/loads';
 import type { CallData, CallFields, CallRecord } from '@/types/call';
 import type { LoadRecord } from '@/types/loadRecord';
 import { CallRunner } from './CallRunner';
+import { ColdCall } from './ColdCall';
 import { NewCarrierCall } from './NewCarrierCall';
 
 const DONE_STAGES = ['delivered', 'invoiced', 'paid', 'cancelled', 'carrier_rejected', 'tonu'];
 
 export function CallPage({ id }: { id: string }) {
+  const router = useRouter();
   const [call, setCall] = useState<CallRecord | null>(null);
   const [calls, setCalls] = useState<CallRecord[]>([]);
   const [loads, setLoads] = useState<LoadRecord[]>([]);
@@ -61,11 +65,18 @@ export function CallPage({ id }: { id: string }) {
     setCall(result.call);
   };
 
-  if (call.kind === 'new_carrier') {
-    const warning = (phone: string) => {
-      const before = earlierCall(calls, phone, call.id);
-      return before && str(before.data, 'doNotCall') === 'yes' ? 'This person asked not to be called again.' : undefined;
+  const warning = (phone: string) => phoneWarning(calls, phone, call);
+  if (call.kind === 'cold_call') {
+    const finishCold = async (fields: Partial<CallFields>, callNext: boolean) => {
+      const { call: done } = await finishCall(id, fields);
+      // The call is saved now. If the next one cannot be started, the finished call is shown instead.
+      const next = callNext ? await startCall({ kind: 'cold_call', dispatcher: done.dispatcher }).catch(() => null) : null;
+      setCall(done);
+      if (next) router.push(`/cold-call/${next.id}`);
     };
+    return <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6"><ColdCall call={call} warning={warning} onAutosave={onAutosave} onFinish={finishCold} /></main>;
+  }
+  if (call.kind === 'new_carrier') {
     return shell(<NewCarrierCall call={call} warning={warning} onAutosave={onAutosave} onFinish={onFinish} />);
   }
 
@@ -89,8 +100,8 @@ export function CallSummary({ call, onNext }: { call: CallRecord; onNext?: () =>
   if (call.carrierId && call.kind !== 'broker') links.push({ href: `/carriers?id=${call.carrierId}`, label: 'Open the carrier' });
   if (call.outcome === 'available') links.push({ href: '/call-desk/brokers', label: 'Call a broker' });
   if (call.outcome === 'issue_reported') links.push({ href: '/problems', label: 'Open Problems' });
-  if (!onNext) links.push({ href: call.kind === 'broker' ? '/call-desk/brokers' : '/call-desk/carriers', label: 'Next call' });
-  const said = call.kind === 'new_carrier' ? sheetSummary(NEW_CARRIER_SHEET, call) : callSummary(call.kind === 'broker' ? BROKER_SCRIPT : OLD_CARRIER_SCRIPT, call.path);
+  if (!onNext) links.push({ href: call.kind === 'broker' ? '/call-desk/brokers' : call.kind === 'cold_call' ? '/cold-call' : '/call-desk/carriers', label: 'Next call' });
+  const said = call.kind === 'cold_call' ? sheetSummary(COLD_SHEET, call) : call.kind === 'new_carrier' ? sheetSummary(NEW_CARRIER_SHEET, call) : callSummary(call.kind === 'broker' ? BROKER_SCRIPT : OLD_CARRIER_SCRIPT, call.path);
   return (
     <div className="space-y-6">
       <div>

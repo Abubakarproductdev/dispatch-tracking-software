@@ -30,7 +30,7 @@ export interface SheetQuestion {
   say: Text;
   replies?: SheetReply[];
   fields?: CallField[];
-  panel?: 'documents' | 'fmcsa' | 'fee';
+  panel?: 'documents' | 'fmcsa' | 'fee' | 'place';
 }
 
 export interface SheetState {

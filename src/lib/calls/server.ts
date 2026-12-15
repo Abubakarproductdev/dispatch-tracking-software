@@ -11,10 +11,11 @@ import type { Carrier } from '@/types/carrier';
 import type { Truck } from '@/types/fleet';
 import type { LoadRecord } from '@/types/loadRecord';
 import { applyToCarrier, applyToTruck, dataFromProfile, findSameCarrier, mentionsTruck, newTruckFor, type CallStamp } from './carrierFromCall';
+import { coldCarryOver } from './coldCall';
 import { str } from './engine';
 import { NEW_CARRIER_SHEET } from './newCarrier';
 import { carryOver } from './sheet';
-import { OUTCOME_LABELS, finishProblems } from './outcomes';
+import { OUTCOME_LABELS, finishProblems, openFollowUps, samePhone } from './outcomes';
 
 /** Something the dispatcher has to fix. Shown as it is. */
 export class CallError extends Error {}
@@ -39,7 +40,7 @@ export async function startCall(input: StartCall): Promise<CallRecord> {
   } else if (input.followUpOf) {
     const same = open.find((c) => c.followUpOf === input.followUpOf);
     if (same) return same;
-  } else if (input.kind === 'new_carrier') {
+  } else if (input.kind === 'new_carrier' || input.kind === 'cold_call') {
     const untouched = open.find((c) => c.path.length === 0 && Object.keys(c.data).length === 0 && !c.notes);
     if (untouched) return untouched;
   } else {
@@ -50,7 +51,7 @@ export async function startCall(input: StartCall): Promise<CallRecord> {
   const fields: CallFields = {
     kind: input.kind,
     status: 'in_progress',
-    title: input.kind === 'broker' ? 'Broker call' : 'New carrier call',
+    title: input.kind === 'broker' ? 'Broker call' : input.kind === 'cold_call' ? 'Cold call' : 'New carrier call',
     carrierId: input.carrierId ?? null,
     truckId: input.truckId ?? null,
     brokerId: null,
@@ -80,6 +81,7 @@ export async function startCall(input: StartCall): Promise<CallRecord> {
     delete fields.data.followUpAt;
     fields.title = before.title;
     if (input.kind === 'new_carrier') fields.path = carryOver(NEW_CARRIER_SHEET, before.path);
+    if (input.kind === 'cold_call') Object.assign(fields, coldCarryOver(before.data, before.path));
   }
   if (input.kind === 'old_carrier') {
     if (!fields.carrierId) throw new CallError('Pick the carrier first.');
@@ -104,9 +106,10 @@ export async function autosaveCall(id: string, fields: Record<string, unknown>):
   if ('path' in update && !Array.isArray(update.path)) throw new CallError('The call steps could not be read.');
   if (update.draft && !isLoadDraft(update.draft)) throw new CallError('The load details could not be read.');
   const data = (update.data ?? call.data) as CallRecord['data'];
-  if (call.kind === 'new_carrier') {
+  if (call.kind === 'new_carrier' || call.kind === 'cold_call') {
     const who = str(data, 'companyName') || str(data, 'ownerName') || str(data, 'phone');
-    update.title = who ? `New carrier: ${who}` : 'New carrier call';
+    const [label, empty] = call.kind === 'cold_call' ? ['Cold call', 'Cold call'] : ['New carrier', 'New carrier call'];
+    update.title = who ? `${label}: ${who}` : empty;
   }
   if (call.kind === 'broker') {
     const broker = (update.draft as CallRecord['draft'] | undefined)?.broker ?? call.draft?.broker;
@@ -121,6 +124,57 @@ export interface FinishResult {
   saved: string[];
 }
 
+type Links = Partial<CallFields>;
+
+/** A company found by its number keeps its saved name: one typed quickly on a cold call does not replace it. */
+function answersFor(call: CallRecord, same: Carrier | null): CallRecord['data'] {
+  const keepName = call.kind === 'cold_call' && same && same.id !== call.carrierId && same.companyName.trim();
+  return keepName ? { ...call.data, companyName: same.companyName } : call.data;
+}
+
+/** Saves what they told us as a carrier and a truck, or adds it to the ones we already have. */
+async function saveCarrier(call: CallRecord, stamp: CallStamp, why: string, saved: string[], links: Links): Promise<void> {
+  const carriers = (await listRecords('carriers')) as Carrier[];
+  const same = carriers.find((c) => c.id === call.carrierId) ?? findSameCarrier(carriers, call.data);
+  const carrier = applyToCarrier(same ? withCarrierDefaults(same) : emptyCarrierFields(), answersFor(call, same), stamp);
+  const stand = carrier.profile.relationship;
+  if (call.kind === 'cold_call') {
+    if (stand === 'unknown' || stand === 'inactive') carrier.profile.relationship = 'lead';
+  } else if (stand !== 'active') carrier.profile.relationship = 'onboarding';
+  const record = same ? await updateRecord('carriers', same.id, { ...carrier }, why) : await createRecord('carriers', { ...carrier }, why);
+  links.carrierId = record.id;
+  saved.push(same ? `Updated carrier “${carrier.companyName}” (it was already saved).` : `Saved carrier “${carrier.companyName}”.`);
+
+  if (mentionsTruck(call.data)) {
+    const unit = str(call.data, 'unitNumber').trim().toLowerCase();
+    const trucks = (await listRecords('trucks', { carrierId: record.id })) as Truck[];
+    const known = trucks.find((t) => t.id === call.truckId) ?? trucks.find((t) => unit && t.unitNumber?.trim().toLowerCase() === unit) ?? (!unit && trucks.length === 1 ? trucks[0] : undefined);
+    const truck = applyToTruck(known ? withTruckDefaults(known) : newTruckFor(record.id), call.data, stamp);
+    const t = known ? await updateRecord('trucks', known.id, { ...truck }, why) : await createRecord('trucks', { ...truck }, why);
+    links.truckId = t.id;
+    saved.push(`${known ? 'Updated' : 'Saved'} the truck${truck.unitNumber ? ` (unit ${truck.unitNumber})` : ''}.`);
+  }
+}
+
+/** A cold call: anyone who may still work with us goes to Carriers. A "no" only changes a carrier we already have. */
+async function saveColdCall(call: CallRecord, stamp: CallStamp, why: string, saved: string[], links: Links): Promise<void> {
+  if (call.outcome === 'interested' || call.outcome === 'call_back_later') {
+    if (str(call.data, 'companyName').trim()) await saveCarrier(call, stamp, why, saved, links);
+    else saved.push('Saved the call. Add the company name next time to save the carrier too.');
+    return;
+  }
+  if (call.outcome !== 'not_interested') return;
+  const carriers = (await listRecords('carriers')) as Carrier[];
+  const same = carriers.find((c) => c.id === call.carrierId) ?? findSameCarrier(carriers, call.data);
+  if (!same) return;
+  const before = withCarrierDefaults(same);
+  const carrier = applyToCarrier(before, answersFor(call, same), stamp);
+  if (['unknown', 'lead'].includes(carrier.profile.relationship)) carrier.profile.relationship = 'inactive';
+  links.carrierId = same.id;
+  await updateRecord('carriers', same.id, { ...carrier }, why);
+  saved.push(`Updated carrier “${carrier.companyName}”.`);
+}
+
 export async function finishCall(id: string, fields: Record<string, unknown>, today: string): Promise<FinishResult> {
   const call = await autosaveCall(id, fields);
   const problems = finishProblems(call);
@@ -131,28 +185,10 @@ export async function finishCall(id: string, fields: Record<string, unknown>, to
   const stamp: CallStamp = { by: call.dispatcher.trim(), at: new Date().toISOString(), today };
   const why = `${OUTCOME_LABELS[outcome]} on a call (by ${stamp.by})`;
   const saved: string[] = [];
-  const links: Partial<CallFields> = {};
+  const links: Links = {};
 
-  if (call.kind === 'new_carrier' && outcome === 'onboarding_started') {
-    const carriers = (await listRecords('carriers')) as Carrier[];
-    const same = findSameCarrier(carriers, call.data);
-    const start = same ? withCarrierDefaults(same) : emptyCarrierFields();
-    const carrier = applyToCarrier(start, call.data, stamp);
-    if (carrier.profile.relationship === 'unknown') carrier.profile.relationship = 'onboarding';
-    const record = same ? await updateRecord('carriers', same.id, { ...carrier }, why) : await createRecord('carriers', { ...carrier }, why);
-    links.carrierId = record.id;
-    saved.push(same ? `Updated carrier “${carrier.companyName}” (same MC or DOT number was already saved).` : `Saved carrier “${carrier.companyName}”.`);
-
-    if (mentionsTruck(call.data)) {
-      const unit = str(call.data, 'unitNumber').trim().toLowerCase();
-      const trucks = (await listRecords('trucks', { carrierId: record.id })) as Truck[];
-      const known = trucks.find((t) => unit && t.unitNumber?.trim().toLowerCase() === unit) ?? (!unit && trucks.length === 1 ? trucks[0] : undefined);
-      const truck = applyToTruck(known ? withTruckDefaults(known) : newTruckFor(record.id), call.data, stamp);
-      const t = known ? await updateRecord('trucks', known.id, { ...truck }, why) : await createRecord('trucks', { ...truck }, why);
-      links.truckId = t.id;
-      saved.push(`${known ? 'Updated' : 'Saved'} the truck${truck.unitNumber ? ` (unit ${truck.unitNumber})` : ''}.`);
-    }
-  }
+  if (call.kind === 'new_carrier' && outcome === 'onboarding_started') await saveCarrier(call, stamp, why, saved, links);
+  if (call.kind === 'cold_call') await saveColdCall(call, stamp, why, saved, links);
 
   if (call.kind === 'old_carrier' && call.carrierId && outcome !== 'no_answer') {
     const carrier = withCarrierDefaults((await getRecord('carriers', call.carrierId)) as Carrier);
@@ -215,6 +251,13 @@ export async function finishCall(id: string, fields: Record<string, unknown>, to
   if (call.followUpOf) {
     const [before] = (await listRecords('calls', { id: call.followUpOf })) as (CallRecord | undefined)[];
     if (before && !before.followUpDone) await updateRecord('calls', before.id, { followUpDone: true }, `Called back (by ${stamp.by})`);
+  }
+  if (stop) {
+    // They asked us to stop: no other call-back to the same number stays on the list.
+    const all = (await listRecords('calls')) as CallRecord[];
+    for (const c of openFollowUps(all).filter((c) => c.kind !== 'broker' && c.id !== id && samePhone(c.data?.phone, call.data.phone))) {
+      await updateRecord('calls', c.id, { followUpDone: true }, `Asked us not to call again (by ${stamp.by})`);
+    }
   }
   if (saved.length === 0) saved.push('Saved the call and your notes.');
   return { call: done, saved };
