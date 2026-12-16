@@ -2,14 +2,22 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { PackageSearch, Search } from 'lucide-react';
+import { PackageSearch, Plus, Search } from 'lucide-react';
 import { PageHeader, StatusPill, matchesSearch } from '@/components/records/RecordParts';
 import { fetchRecords } from '@/lib/api';
 import { withBrokerDefaults } from '@/lib/brokers';
 import { formatCurrency } from '@/lib/calculations';
 import { EXCEPTION_STAGES, LOAD_STAGES, routeSummary, stageLabel, withLoadDefaults } from '@/lib/loads';
 import { getNextAction, isExceptionStage, stopTimeText } from '@/lib/loadStages';
+import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
+import { invoiceState } from '@/lib/invoices';
+import { WORKFLOW, stepOfStage } from '@/lib/loadWorkflow';
+import { blockingProblems } from '@/lib/problems';
 import type { Broker } from '@/types/broker';
+import type { Carrier } from '@/types/carrier';
+import type { DocumentRecord } from '@/types/document';
+import type { Invoice } from '@/types/invoice';
+import type { Problem } from '@/types/problem';
 import type { Driver } from '@/types/fleet';
 import type { LoadRecord, LoadStage } from '@/types/loadRecord';
 
@@ -26,16 +34,18 @@ export function LoadsPage() {
   const [loads, setLoads] = useState<LoadRecord[] | null>(null);
   const [brokers, setBrokers] = useState<Broker[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [other, setOther] = useState<{ carriers: Carrier[]; docs: DocumentRecord[]; invoices: Invoice[]; problems: Problem[] }>({ carriers: [], docs: [], invoices: [], problems: [] });
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StageFilter>('active');
 
   useEffect(() => {
-    Promise.all([fetchRecords<LoadRecord>('loads'), fetchRecords<Broker>('brokers'), fetchRecords<Driver>('drivers')])
-      .then(([l, b, d]) => {
+    Promise.all([fetchRecords<LoadRecord>('loads'), fetchRecords<Broker>('brokers'), fetchRecords<Driver>('drivers'), fetchRecords<Carrier>('carriers'), fetchRecords<DocumentRecord>('documents'), fetchRecords<Invoice>('invoices'), fetchRecords<Problem>('problems')])
+      .then(([l, b, d, c, docs, inv, probs]) => {
         setLoads(l.map((x) => withLoadDefaults(x)).sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
         setBrokers(b);
         setDrivers(d);
+        setOther({ carriers: c, docs, invoices: inv, problems: probs });
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the list.'));
   }, []);
@@ -46,14 +56,33 @@ export function LoadsPage() {
         const broker = brokers.find((b) => b.id === load.brokerId);
         const driver = drivers.find((d) => d.id === load.driverId);
         const pickup = load.call.stops.find((s) => s.type === 'pickup');
+        const carrier = other.carriers.find((c) => c.id === load.carrierId);
+        const ready = carrier ? getCarrierReadiness(withCarrierDefaults(carrier)) : null;
+        const invoice = other.invoices.find((i) => i.loadId === load.id);
+        const sheet = load.driverSheet;
+        const lastSheet = sheet?.versions.at(-1);
+        const next = getNextAction({
+          load,
+          broker: broker ? withBrokerDefaults(broker) : null,
+          carrier: ready ? { status: ready.status, summary: readinessSummary(ready) } : null,
+          otherLoads: (loads ?? []).filter((l) => l.id !== load.id),
+          sheet: !lastSheet ? 'not_sent' : sheet?.acknowledgedVersion === lastSheet.version ? 'acknowledged' : 'sent',
+          docs: other.docs.filter((d) => d.ownerType === 'load' && d.ownerId === load.id),
+          invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null,
+          blockingProblems: blockingProblems(other.problems.filter((p) => p.loadId === load.id)),
+          freightProblemResolved: other.problems.some((p) => p.loadId === load.id && p.type === 'weight_differs' && p.status === 'closed'),
+        });
+        const step = stepOfStage(load);
         return {
           load,
           driverName: driver?.name ?? '',
           pickupText: pickup ? stopTimeText(pickup) : 'Unknown',
-          next: getNextAction({ load, broker: broker ? withBrokerDefaults(broker) : null }),
+          step: isExceptionStage(load.stage) || load.stage === 'paid' ? '' : `Step ${step.id} of ${WORKFLOW.length}: ${step.title}`,
+          nextText: next.missing[0] ? `${next.missing[0].isProblem ? 'Sort out' : 'To do'}: ${next.missing[0].label}` : (next.canMoveTo ? 'This step is done. Open it to go on.' : next.text),
+          more: next.missing.length - 1,
         };
       }),
-    [loads, brokers, drivers]
+    [loads, brokers, drivers, other]
   );
 
   const counts = useMemo(() => {
@@ -99,10 +128,10 @@ export function LoadsPage() {
     <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-4 py-6 sm:px-6">
       <PageHeader
         title="Loads"
-        description="Every load and what to do next. Add loads from the Call Desk with Save to Loads."
+        description="Every load, and what to do next."
         action={
-          <Link href="/call-desk" className="inline-flex min-h-[40px] items-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">
-            Open Call Desk
+          <Link href="/loads/new" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New load booked on phone
           </Link>
         }
       />
@@ -136,7 +165,7 @@ export function LoadsPage() {
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <PackageSearch className="h-8 w-8 text-slate-400" aria-hidden="true" />
             <p className="font-semibold">No loads yet</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Fill in a call on the Call Desk, then press <strong>Save to Loads</strong>.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Press <strong>New load booked on phone</strong>. The app then shows you every step, up to the payment.</p>
           </div>
         ) : shown.length === 0 ? (
           <div className="flex flex-col items-start gap-2 p-6 text-sm text-slate-500">
@@ -160,7 +189,7 @@ export function LoadsPage() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map(({ load, driverName, pickupText, next }) => (
+                {shown.map(({ load, driverName, pickupText, step, nextText, more }) => (
                   <tr key={load.id} className="border-b border-slate-100 align-top last:border-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
                     <td className="px-4 py-3">
                       <Link href={`/loads/${load.id}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">
@@ -169,8 +198,9 @@ export function LoadsPage() {
                     </td>
                     <td className="px-4 py-3"><StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill></td>
                     <td className="max-w-[280px] px-4 py-3 text-slate-700 dark:text-slate-300">
-                      {next.text}
-                      {next.missing.length > 1 && <span className="block text-xs text-slate-500">+{next.missing.length - 1} more to do</span>}
+                      {step && <span className="block font-semibold">{step}</span>}
+                      {nextText}
+                      {more > 0 && <span className="block text-xs text-slate-500">+{more} more to do</span>}
                     </td>
                     <td className="px-4 py-3">{load.brokerName || 'Unknown'}</td>
                     <td className="px-4 py-3">

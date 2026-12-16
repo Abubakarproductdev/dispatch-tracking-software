@@ -9,6 +9,7 @@ import {
   SOURCE_LABELS,
   STATUS_LABELS,
   TRACKING_STATUSES,
+  bolMissing,
   bolProblems,
   checkCallStatus,
   currentStopIndex,
@@ -29,7 +30,10 @@ const toLocalInput = (iso: string | null) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
-const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+const num = (v: string) => {
+  const clean = v.replace(/[,\s]/g, '');
+  return clean === '' || !Number.isFinite(Number(clean)) ? null : Number(clean);
+};
 
 export function TrackingCard({
   load,
@@ -260,7 +264,7 @@ function StopTimesTable({ load, log, now, onSave }: { load: LoadRecord; log: Tra
   );
 }
 
-function BolCheckForm({ load, log, yourName, busy, onSave }: { load: LoadRecord; log: TrackingLog; yourName: string; busy: boolean; onSave: (t: TrackingLog, reason: string) => void }) {
+export function BolCheckForm({ load, log, yourName, busy, onSave }: { load: LoadRecord; log: TrackingLog; yourName: string; busy: boolean; onSave: (t: TrackingLog, reason: string) => void }) {
   const b = log.bol;
   const [f, setF] = useState({
     bolNumber: b?.bolNumber ?? '',
@@ -341,6 +345,7 @@ function BolCheckForm({ load, log, yourName, busy, onSave }: { load: LoadRecord;
       <button type="button" disabled={busy} onClick={save} className="mt-2 rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
         Save BOL check
       </button>
+      {b && bolMissing(b).length > 0 && <p className="mt-2 font-medium text-amber-900 dark:text-amber-300">Still missing: {bolMissing(b).join(', ')}.</p>}
       {b && <p className="mt-1 text-xs text-slate-500">Last saved {when(b.checkedAt)} by {b.checkedBy}</p>}
       {error && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{error}</p>}
     </div>

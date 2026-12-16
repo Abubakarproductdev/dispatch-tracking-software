@@ -144,7 +144,7 @@ export function PacketCard({ load, broker, busy, yourName, onStatus }: { load: L
   if (!broker || !load.carrierId) {
     return (
       <SectionCard title="Carrier packet with this broker">
-        <p className="text-sm">{!broker ? 'The broker is not saved yet. Enter it on the Call Desk and save the call again.' : 'Pick the truck in step 1 first, so we know the carrier.'}</p>
+        <p className="text-sm">{!broker ? 'The broker is not saved yet. Fill in the broker’s name in step 1.' : 'Pick the truck in step 1 first, so we know the carrier.'}</p>
       </SectionCard>
     );
   }

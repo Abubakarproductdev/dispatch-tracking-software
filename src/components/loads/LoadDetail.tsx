@@ -25,8 +25,8 @@ import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, Trac
 import { stageTone } from './LoadsPage';
 import { CarrierOkCard, RcCheckCard } from './BookingCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
-import { TrackingCard } from './TrackingCard';
-import { TRACKING_STATUSES } from '@/lib/tracking';
+import { BolCheckForm, TrackingCard } from './TrackingCard';
+import { TRACKING_STATUSES, emptyTracking } from '@/lib/tracking';
 import { LoadProblemsCard } from './LoadProblemsCard';
 import { DOC_STATUS_TONE, DocumentsPanel } from '@/components/documents/DocumentsPanel';
 import { DOC_STATUS_LABELS, docState } from '@/lib/documents';
@@ -39,12 +39,12 @@ import type { Problem } from '@/types/problem';
 import { sheetState } from '@/lib/driverSheet';
 import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard } from './LoadSidePanel';
-import { NextBox, Reminders, StepNav, StepTasks, type TaskActions } from './LoadSteps';
+import { DoNow, LoadGuide, type TaskActions } from './LoadSteps';
 import { HoursCard, PacketCard } from './StepCards';
 import { RouteMapPanel } from '@/components/route/RouteMapPanel';
 import { SegmentedControl } from '@/components/ui/Controls';
 import { useNow } from '@/components/ui/useNow';
-import { getWorkflow, toolIsUseful, type Tool } from '@/lib/loadWorkflow';
+import { WORKFLOW, getWorkflow, stepOfStage, type Tool } from '@/lib/loadWorkflow';
 import { updateCarrierSetup } from '@/lib/brokers';
 import { todayLocal } from '@/lib/carrierReadiness';
 import type { PacketStatus } from '@/types/broker';
@@ -164,7 +164,7 @@ export function LoadDetail({ id }: { id: string }) {
   }, [id]);
 
   /** Saves some fields of this load, with a reason for the change log. */
-  const save = useCallback(
+  const saveOnly = useCallback(
     async (fields: Partial<LoadFields>, reason: string) => {
       if (!load) return;
       setBusy(true);
@@ -244,6 +244,26 @@ export function LoadDetail({ id }: { id: string }) {
   }
   if (!load || !ctx || !next || !sheet || !flow) return <main className="flex-1 p-6 text-sm text-slate-500">Loading load…</main>;
 
+  /** Moves the load on as far as its checks allow, but not past `last`. */
+  const moveOn = (from: LoadRecord, last: LoadStage): LoadRecord => {
+    const st = sheetState(from, sheet);
+    const now = { ...ctx, sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state };
+    let moved = from;
+    for (let i = 0; i < 4; i++) {
+      const to = getNextAction({ ...now, load: moved }).canMoveTo;
+      if (!to || bookingStageIndex(to) > bookingStageIndex(last)) break;
+      moved = { ...moved, stage: to };
+    }
+    return moved;
+  };
+
+  /** Saves, and keeps the stage up to date inside the current step. Going to the next step stays your decision. */
+  const save = (fields: Partial<LoadFields>, reason: string) => {
+    if (fields.stage || isExceptionStage(load.stage) || load.stage === 'paid') return saveOnly(fields, reason);
+    const { stage } = moveOn({ ...load, ...fields }, stepOfStage(load).stages.at(-1)!);
+    return saveOnly(stage === load.stage ? fields : { ...fields, stage }, reason);
+  };
+
   const c = load.call;
   const rate = calculateLoadRate({
     deadheadToPickup: c.miles.deadheadToPickup,
@@ -270,7 +290,8 @@ export function LoadDetail({ id }: { id: string }) {
   const driver = drivers.find((d) => d.id === load.driverId);
 
   const name = yourName.trim();
-  const step = flow.steps.find((x) => x.id === (pickedStep ?? flow.current))!;
+  // 0 = every step is closed.
+  const openStep = (pickedStep ?? (load.stage === 'paid' ? 0 : flow.current)) || null;
 
   const openTab = (nextTab: Tab) => {
     setTab(nextTab);
@@ -283,12 +304,17 @@ export function LoadDetail({ id }: { id: string }) {
       el?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, 60);
 
+  const showTask = (t: { id: string; step: number }) => {
+    setPickedStep(t.step);
+    setOpenTask(t.id);
+    goTo(`task-${t.id}`);
+  };
+
   const openTool = (tool: Tool) => {
     if (tool === 'route' || tool === 'documents') return openTab(tool);
-    if (tool === 'details') return router.push(`/call-desk/brokers?load=${load.id}`);
+    if (tool === 'details') return router.push(`/loads/${load.id}/edit`);
     if (tool === 'carrier') return router.push(load.carrierId ? `/carriers?id=${load.carrierId}` : '/carriers');
-    if (tool === 'problems') return router.push(`/problems?new=1&load=${load.id}`);
-    goTo(`tool-${tool}`);
+    if (tool === 'problems') router.push(`/problems?new=1&load=${load.id}`);
   };
 
   const actions: TaskActions = {
@@ -353,9 +379,26 @@ export function LoadDetail({ id }: { id: string }) {
     }
   };
 
-  const moveTo = (to: LoadStage) => {
+  /** The button under the current step: on to the first stage of the next step. */
+  const rule = stepOfStage(load);
+  const ahead = isExceptionStage(load.stage) || load.stage === 'paid' ? load : moveOn(load, WORKFLOW.find((x) => x.id === rule.id + 1)?.stages[0] ?? 'paid');
+  const aheadStep = stepOfStage(ahead);
+  const moveLabel =
+    // The truck is only "going to pickup" when the driver says so (Tracking).
+    ahead.stage === load.stage || load.stage === 'driver_sheet_sent'
+      ? null
+      : ahead.stage === 'booked'
+        ? 'All checked: mark it as booked'
+        : ahead.stage === 'paid'
+          ? 'Close the load'
+          : aheadStep.id > flow.current
+            ? `Go to step ${aheadStep.id}: ${aheadStep.title}`
+            : 'Go on';
+  const doNow = flow.delayed[0] ?? flow.now[0] ?? (moveLabel ? null : flow.missing[0]) ?? null;
+  const finishStep = () => {
     setPickedStep(null);
-    void save({ stage: to }, `Checklist for “${stageLabel(load.stage)}” done`);
+    setOpenTask(null);
+    void saveOnly({ stage: ahead.stage }, `Step “${rule.title}” finished`).then(() => goTo(`step-${aheadStep.id}`));
   };
 
   const changeStage = (to: LoadStage, reason: string) => {
@@ -389,11 +432,7 @@ export function LoadDetail({ id }: { id: string }) {
     const target = TRACKING_STATUSES.find((s) => s.id === status)?.stage ?? null;
     let moved: LoadRecord = { ...load, tracking };
     if (target && !isExceptionStage(load.stage)) {
-      for (let i = 0; i < 4; i++) {
-        const n = getNextAction({ ...ctx, load: moved });
-        if (!n.canMoveTo || bookingStageIndex(n.canMoveTo) > bookingStageIndex(target)) break;
-        moved = { ...moved, stage: n.canMoveTo };
-      }
+      moved = moveOn(moved, target);
     }
     const fields: Partial<LoadFields> = moved.stage !== load.stage ? { tracking, stage: moved.stage } : { tracking };
     void save(fields, fields.stage ? `${reason}. Stage moved to “${stageLabel(moved.stage)}”` : reason);
@@ -414,6 +453,84 @@ export function LoadDetail({ id }: { id: string }) {
   };
 
   const workStage = isExceptionStage(load.stage) ? load.stageBeforeException ?? 'found' : load.stage;
+
+  /** The form that belongs to a task, shown right inside it. */
+  const renderTool = (tool: Tool): ReactNode => {
+    const wait = (n: number) => <p className="font-medium">First finish step {n}: {flow.steps[n - 1].title}.</p>;
+    switch (tool) {
+      case 'assign':
+        return (
+          <AssignmentCard
+            load={load}
+            trucks={trucks}
+            drivers={drivers}
+            carrierNames={carrierNames}
+            busy={busy}
+            onAssignTruck={assignTruck}
+            onAssignDriver={(driverId) => void save({ driverId }, 'Driver assigned on the Load page')}
+            ownerName={carrierRecord?.profile?.operatingType === 'owner_operator' ? carrierRecord.ownerName?.trim() : ''}
+            onAddOwner={() => void addOwnerAsDriver()}
+          />
+        );
+      case 'carrier_ok':
+        if (['invoiced', 'paid', 'cancelled', 'tonu'].includes(load.stage)) return null;
+        return (
+          <CarrierOkCard
+            key={`${load.carrierApproval?.at ?? 'none'}`}
+            load={load}
+            yourName={yourName}
+            busy={busy}
+            onDecide={(approval) =>
+              void save(
+                carrierDecisionFields(load, approval),
+                approval.decision === 'approved'
+                  ? `Carrier OK: approved by ${approval.carrierPerson}`
+                  : approval.decision === 'rejected'
+                    ? `Carrier rejected the load (${approval.carrierPerson})${approval.conditions ? `: ${approval.conditions}` : ''}`
+                    : `Carrier asked: ${approval.conditions}`
+              )
+            }
+          />
+        );
+      case 'packet':
+        return <PacketCard load={load} broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null} busy={busy} yourName={yourName} onStatus={setPacket} />;
+      case 'rc':
+        if (['cancelled', 'tonu', 'carrier_rejected'].includes(load.stage)) return null;
+        return <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />;
+      case 'sheet':
+        if (bookingStageIndex(workStage) < bookingStageIndex('booked')) return wait(3);
+        if (['invoiced', 'paid'].includes(load.stage)) return null;
+        return <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />;
+      case 'hours':
+        return <HoursCard load={load} yourName={yourName} busy={busy} onSave={(hos) => void save({ hos }, 'Driver’s hours written down')} />;
+      case 'tracking':
+        if (bookingStageIndex(workStage) < bookingStageIndex('driver_sheet_sent')) return wait(4);
+        if (bookingStageIndex(workStage) > bookingStageIndex('delivered')) return null;
+        return <TrackingCard load={load} yourName={yourName} busy={busy} onSave={saveTracking} />;
+      case 'bol':
+        if (bookingStageIndex(workStage) < bookingStageIndex('going_to_pickup')) return wait(5);
+        return <BolCheckForm key={load.tracking?.bol?.checkedAt ?? 'new'} load={load} log={load.tracking ?? emptyTracking()} yourName={yourName} busy={busy} onSave={saveTracking} />;
+      case 'invoice':
+        if (['cancelled', 'carrier_rejected'].includes(load.stage)) return null;
+        if (!invoiceForLoad && bookingStageIndex(workStage) < bookingStageIndex('delivered')) return wait(8);
+        return (
+          <InvoiceCard
+            load={load}
+            invoice={invoiceForLoad}
+            allInvoices={invoices}
+            carrier={carrierRecord ? { ...carrierRecord, ...withCarrierDefaults(carrierRecord) } : null}
+            carrierDocs={allDocuments.filter((d) => d.ownerType === 'carrier' && d.ownerId === load.carrierId)}
+            broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null}
+            problems={problems}
+            loadDocs={documents}
+            yourName={yourName}
+            onSaved={invoiceSaved}
+          />
+        );
+      default:
+        return null;
+    }
+  };
 
   const addNote = (kind: TimelineNote['kind']) => {
     const text = noteText.trim();
@@ -473,108 +590,26 @@ export function LoadDetail({ id }: { id: string }) {
 
       {tab === 'steps' && (
         <>
-          <StepNav flow={flow} open={step.id} onOpen={(n) => { setPickedStep(n); setOpenTask(null); }} />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-            <aside className="max-lg:contents lg:order-2 lg:flex lg:flex-col lg:gap-4">
-              <div className="flex flex-col gap-4 max-lg:order-1">
-                <NextBox next={next} stage={load.stage} busy={busy} onMove={moveTo} />
-                <Reminders flow={flow} onOpenTask={(t) => { setPickedStep(t.step); setOpenTask(t.id); goTo(`task-${t.id}`); }} />
-              </div>
-              {/* On a phone these come after the tasks. */}
-              <div className="flex flex-col gap-4 max-lg:order-3">
-                <LoadProblemsCard loadId={load.id} problems={problems} />
-                <ContactsCard load={load} />
-              </div>
+          <DoNow next={next} stage={load.stage} task={doNow} onOpen={showTask} moveLabel={moveLabel} onMove={finishStep} busy={busy} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+            <LoadGuide
+              flow={flow}
+              stage={load.stage}
+              openStep={openStep}
+              onOpenStep={(n) => { setPickedStep(n ?? 0); setOpenTask(null); if (n) goTo(`step-${n}`); }}
+              openTask={openTask}
+              onOpenTask={setOpenTask}
+              moveLabel={moveLabel}
+              onMove={finishStep}
+              notes={load.timeline}
+              docs={documents}
+              actions={actions}
+              renderTool={renderTool}
+            />
+            <aside className="flex flex-col gap-4">
+              <ContactsCard load={load} />
+              <LoadProblemsCard loadId={load.id} problems={problems} />
             </aside>
-            <div className="flex min-w-0 flex-col gap-4 max-lg:order-2 lg:order-1">
-              <StepTasks key={step.id} step={step} openTask={openTask} onOpenTask={setOpenTask} notes={load.timeline} docs={documents} actions={actions} />
-                {step.tools.includes('carrier_ok') && toolIsUseful({ ...ctx, now }, 'carrier_ok') && (
-                  <div id="tool-carrier_ok" className="scroll-mt-4">
-                    {!['invoiced', 'paid', 'cancelled', 'tonu'].includes(load.stage) && (
-                      <CarrierOkCard
-                        key={`${load.carrierApproval?.at ?? 'none'}`}
-                        load={load}
-                        yourName={yourName}
-                        busy={busy}
-                        onDecide={(approval) =>
-                          void save(
-                            carrierDecisionFields(load, approval),
-                            approval.decision === 'approved'
-                              ? `Carrier OK: approved by ${approval.carrierPerson}`
-                              : approval.decision === 'rejected'
-                                ? `Carrier rejected the load (${approval.carrierPerson})${approval.conditions ? `: ${approval.conditions}` : ''}`
-                                : `Carrier asked: ${approval.conditions}`
-                          )
-                        }
-                      />
-                    )}
-                  </div>
-                )}
-                {step.tools.includes('assign') && toolIsUseful({ ...ctx, now }, 'assign') && (
-                  <div id="tool-assign" className="scroll-mt-4">
-                    <AssignmentCard
-                      load={load}
-                      trucks={trucks}
-                      drivers={drivers}
-                      carrierNames={carrierNames}
-                      busy={busy}
-                      onAssignTruck={assignTruck}
-                      onAssignDriver={(driverId) => void save({ driverId }, 'Driver assigned on the Load page')}
-                      ownerName={carrierRecord?.profile?.operatingType === 'owner_operator' ? carrierRecord.ownerName?.trim() : ''}
-                      onAddOwner={() => void addOwnerAsDriver()}
-                    />
-                  </div>
-                )}
-                {step.tools.includes('packet') && (
-                  <div id="tool-packet" className="scroll-mt-4">
-                    <PacketCard load={load} broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null} busy={busy} yourName={yourName} onStatus={setPacket} />
-                  </div>
-                )}
-                {step.tools.includes('rc') && toolIsUseful({ ...ctx, now }, 'rc') && (
-                  <div id="tool-rc" className="scroll-mt-4">
-                    {(load.rcCheck || bookingStageIndex(load.stage) >= bookingStageIndex('broker_setup')) && !['cancelled', 'tonu', 'carrier_rejected'].includes(load.stage) && (
-                      <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />
-                    )}
-                  </div>
-                )}
-                {step.tools.includes('sheet') && toolIsUseful({ ...ctx, now }, 'sheet') && (
-                  <div id="tool-sheet" className="scroll-mt-4">
-                    {bookingStageIndex(load.stage) >= bookingStageIndex('booked') && !['invoiced', 'paid'].includes(load.stage) && (
-                      <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />
-                    )}
-                  </div>
-                )}
-                {step.tools.includes('tracking') && toolIsUseful({ ...ctx, now }, 'tracking') && (
-                  <div id="tool-tracking" className="scroll-mt-4">
-                    {bookingStageIndex(workStage) >= bookingStageIndex('driver_sheet_sent') && bookingStageIndex(workStage) <= bookingStageIndex('delivered') && (
-                      <TrackingCard load={load} yourName={yourName} busy={busy} onSave={saveTracking} />
-                    )}
-                  </div>
-                )}
-                {step.tools.includes('hours') && (
-                  <div id="tool-hours" className="scroll-mt-4">
-                    <HoursCard load={load} yourName={yourName} busy={busy} onSave={(hos) => void save({ hos }, 'Driver’s hours written down')} />
-                  </div>
-                )}
-                {step.tools.includes('invoice') && toolIsUseful({ ...ctx, now }, 'invoice') && (
-                  <div id="tool-invoice" className="scroll-mt-4">
-                    {(invoiceForLoad || bookingStageIndex(workStage) >= bookingStageIndex('delivered')) && !['cancelled', 'carrier_rejected'].includes(load.stage) && (
-                      <InvoiceCard
-                        load={load}
-                        invoice={invoiceForLoad}
-                        allInvoices={invoices}
-                        carrier={carrierRecord ? { ...carrierRecord, ...withCarrierDefaults(carrierRecord) } : null}
-                        carrierDocs={allDocuments.filter((d) => d.ownerType === 'carrier' && d.ownerId === load.carrierId)}
-                        broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null}
-                        problems={problems}
-                        loadDocs={documents}
-                        yourName={yourName}
-                        onSaved={invoiceSaved}
-                      />
-                    )}
-                  </div>
-                )}
-            </div>
           </div>
         </>
       )}
@@ -783,6 +818,9 @@ export function LoadDetail({ id }: { id: string }) {
 
           </div>
           <aside className="flex flex-col gap-4">
+            <Link href={`/loads/${load.id}/edit`} className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+              Change the load details
+            </Link>
             <ContactsCard load={load} />
             <ChangeStageCard load={load} busy={busy} onChange={changeStage} />
           </aside>

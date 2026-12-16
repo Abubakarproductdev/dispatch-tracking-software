@@ -1,12 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, ChevronDown, CircleCheck, CircleDashed, Copy, Paperclip } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, Check, ChevronDown, CircleCheck, CircleDashed, Copy, ExternalLink, Paperclip, TriangleAlert } from 'lucide-react';
 import { StatusPill } from '@/components/records/RecordParts';
 import { DOC_TYPE_LABELS } from '@/lib/documents';
-import { stageLabel } from '@/lib/loads';
-import type { NextAction } from '@/lib/loadStages';
-import { TASK_STATUS_LABELS, emptyTaskMark, type StepView, type TaskView, type Tool, type Workflow } from '@/lib/loadWorkflow';
+import { isExceptionStage, type NextAction } from '@/lib/loadStages';
+import { TASK_STATUS_LABELS, emptyTaskMark, type TaskView, type Tool, type Workflow } from '@/lib/loadWorkflow';
 import type { DocType, DocumentRecord } from '@/types/document';
 import type { LoadStage, TaskMark, TaskStatus, TimelineNote } from '@/types/loadRecord';
 
@@ -30,114 +29,123 @@ const TONE: Record<TaskStatus, 'green' | 'amber' | 'red' | 'slate'> = {
   not_needed: 'slate',
 };
 
-const TOOL_LABELS: Record<Tool, string> = {
-  assign: 'Go to carrier, truck and driver',
-  carrier_ok: 'Go to the carrier’s answer',
-  packet: 'Go to the packet status',
-  rc: 'Go to the rate confirmation check',
-  sheet: 'Go to the driver dispatch sheet',
-  hours: 'Go to the driver’s hours',
-  tracking: 'Go to tracking',
-  invoice: 'Go to the invoice',
+/** Plain states need no label: the tick already says it. */
+const QUIET: TaskStatus[] = ['not_started', 'pending', 'completed'];
+
+/** Tools that open another page. The others are shown inside the task. */
+const TOOL_LABELS: Partial<Record<Tool, string>> = {
   route: 'Open route and weather',
   documents: 'Open documents',
-  details: 'Fix it on the Call Desk',
+  details: 'Fill it in',
   carrier: 'Open the carrier',
   problems: 'Open a problem',
 };
 
-export function StepNav({ flow, open, onOpen }: { flow: Workflow; open: number; onOpen: (id: number) => void }) {
-  const bar = useRef<HTMLElement>(null);
-  // Keep the open step in sight when the bar is wider than the screen.
-  useEffect(() => {
-    const el = bar.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (bar.current && el) bar.current.scrollLeft = el.offsetLeft - 60;
-  }, [open]);
+/** The one thing to do now, with what stands in the way. */
+export function DoNow({ next, stage, task, onOpen, moveLabel, onMove, busy }: { next: NextAction; stage: LoadStage; task: TaskView | null; onOpen: (t: TaskView) => void; moveLabel: string | null; onMove: () => void; busy: boolean }) {
+  const stopped = isExceptionStage(stage);
+  const problems = next.missing.filter((m) => m.isProblem);
+  if (!stopped && stage !== 'paid' && !task && !moveLabel && problems.length === 0) return null;
   return (
-    <nav ref={bar} aria-label="Steps of this load" className="relative -mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-      <ol className="flex min-w-max gap-2 xl:grid xl:min-w-0 xl:grid-cols-9">
-        {flow.steps.map((s) => (
-          <li key={s.id}>
-            <button
-              type="button"
-              aria-current={s.id === flow.current ? 'step' : undefined}
-              aria-pressed={s.id === open}
-              onClick={() => onOpen(s.id)}
-              className={`flex h-full min-h-[60px] w-32 flex-col justify-between rounded-lg border p-2.5 text-left text-sm xl:w-full ${
-                s.id === open ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 dark:bg-blue-950/50' : 'border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900'
-              }`}
-            >
-              <span className="font-semibold leading-tight">{s.id}. {s.title}</span>
-              <span className={`mt-1 text-xs font-medium ${s.state === 'done' ? 'text-emerald-700 dark:text-emerald-400' : s.state === 'missing' ? 'text-red-700 dark:text-red-400' : s.state === 'now' ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'}`}>
-                {s.state === 'done' ? 'Done' : s.state === 'missing' ? `${s.total - s.done} missed` : s.state === 'now' ? `Now: ${s.done} of ${s.total}` : `${s.done} of ${s.total}`}
-              </span>
+    <section aria-label="Do this now" className={`rounded-xl border p-4 sm:p-5 ${stopped ? 'border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40' : stage === 'paid' ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40' : 'border-blue-300 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40'}`}>
+      {stopped || stage === 'paid' ? (
+        <p className="text-lg font-semibold">{next.text}</p>
+      ) : !task && moveLabel ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-lg font-semibold">This step is done.</p>
+          <button type="button" disabled={busy} onClick={onMove} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+            {moveLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        task && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-600 dark:text-slate-300">{task.status === 'delayed' ? <span className="font-semibold text-red-700 dark:text-red-400">Late. Do this now</span> : 'Do this now'}</p>
+              <p className="text-lg font-semibold leading-snug">{task.name}</p>
+            </div>
+            <button type="button" onClick={() => onOpen(task)} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">
+              Show me how <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
-
-/** What to do now, with the button to move the load on. */
-export function NextBox({ next, stage, busy, onMove }: { next: NextAction; stage: LoadStage; busy: boolean; onMove: (to: LoadStage) => void }) {
-  const good = next.canMoveTo !== null || stage === 'paid';
-  return (
-    <section
-      aria-label="Next action"
-      className={`rounded-xl border p-4 sm:p-5 ${
-        stage === 'problem' ? 'border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40' : good ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40' : 'border-blue-300 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40'
-      }`}
-    >
-      <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-300">Next action</h2>
-      <p className="mt-1 text-base font-semibold leading-snug">{next.text}</p>
-      {next.missing.length > 1 && (
-        <details className="mt-2 text-sm">
-          <summary className="cursor-pointer font-medium">Needed before the next stage ({next.missing.length})</summary>
+          </div>
+        )
+      )}
+      {!stopped && problems.length > 0 && (
+        <div className={`text-sm ${task ? 'mt-3 border-t border-blue-200 pt-3 dark:border-blue-900' : ''}`}>
+          <p className="font-semibold text-red-700 dark:text-red-400">Sort this out before you go on:</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
-            {next.missing.map((m) => (
-              <li key={m.id}>{m.label}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {next.canMoveTo && (
-        <button type="button" disabled={busy} onClick={() => onMove(next.canMoveTo!)} className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-          Move to “{stageLabel(next.canMoveTo)}” <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      )}
-    </section>
-  );
-}
-
-/** Delayed, missed and coming tasks, always in sight. */
-export function Reminders({ flow, onOpenTask }: { flow: Workflow; onOpenTask: (t: TaskView) => void }) {
-  const groups: [string, TaskView[], string][] = [
-    ['Delayed', flow.delayed, 'text-red-700 dark:text-red-400'],
-    ['Missed or needs attention', flow.missing, 'text-red-700 dark:text-red-400'],
-    ['Coming next', flow.next, 'text-slate-700 dark:text-slate-300'],
-  ];
-  const shown = groups.filter(([, list]) => list.length > 0);
-  if (shown.length === 0) return null;
-  return (
-    <section aria-label="Reminders" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-      {shown.map(([title, list, tone]) => (
-        <div key={title}>
-          <h2 className={`font-semibold ${tone}`}>{title} ({list.length})</h2>
-          <ul className="mt-1">
-            {list.slice(0, 6).map((t) => (
-              <li key={t.id}>
-                <button type="button" onClick={() => onOpenTask(t)} className="w-full rounded py-1.5 text-left hover:underline">
-                  {t.name}
-                  {t.dueAt !== null && <span className="text-slate-500 dark:text-slate-400"> · {t.status === 'delayed' ? 'was due' : 'due'} {dueText(t.dueAt)}</span>}
-                </button>
-              </li>
-            ))}
-            {list.length > 6 && <li className="py-1 text-slate-500 dark:text-slate-400">and {list.length - 6} more in the steps</li>}
+            {problems.map((m) => <li key={m.id}>{m.label}</li>)}
           </ul>
         </div>
-      ))}
+      )}
     </section>
+  );
+}
+
+/** All steps of the load on one page, in order. The current one is open. */
+export function LoadGuide({ flow, stage, moveLabel, openStep, onOpenStep, openTask, onOpenTask, onMove, notes, docs, actions, renderTool }: {
+  flow: Workflow;
+  stage: LoadStage;
+  /** The button to the next step, when the checks allow it. */
+  moveLabel: string | null;
+  openStep: number | null;
+  onOpenStep: (id: number | null) => void;
+  openTask: string | null;
+  onOpenTask: (id: string | null) => void;
+  onMove: () => void;
+  notes: TimelineNote[];
+  docs: DocumentRecord[];
+  actions: TaskActions;
+  /** The form that does this task, shown inside it. Null when it opens somewhere else. */
+  renderTool: (tool: Tool) => ReactNode;
+}) {
+  return (
+    <ol className="flex flex-col gap-3">
+      {flow.steps.map((s) => {
+        const open = s.id === openStep;
+        const now = s.id === flow.current && stage !== 'paid';
+        return (
+          <li key={s.id} id={`step-${s.id}`} className={`scroll-mt-4 rounded-xl border bg-white dark:bg-slate-900 ${now ? 'border-blue-600 dark:border-blue-500' : 'border-slate-200 dark:border-slate-800'}`}>
+            <h2>
+              <button type="button" aria-expanded={open} aria-current={now ? 'step' : undefined} onClick={() => onOpenStep(open ? null : s.id)} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left sm:px-5">
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${s.state === 'done' ? 'bg-emerald-600 text-white' : now ? 'bg-blue-700 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'}`}>
+                  {s.state === 'done' ? <Check className="h-4 w-4" aria-hidden="true" /> : s.id}
+                </span>
+                <span className="min-w-0 flex-1 text-base font-semibold">{s.title}</span>
+                <span className={`shrink-0 text-sm font-medium ${s.state === 'done' ? 'text-emerald-700 dark:text-emerald-400' : s.state === 'missing' ? 'text-red-700 dark:text-red-400' : now ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {s.state === 'done' ? 'Done' : s.state === 'missing' ? `${s.total - s.done} missed` : now ? `${s.done} of ${s.total} done` : 'Later'}
+                </span>
+                <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+            </h2>
+            {open && (
+              <div className="border-t border-slate-100 dark:border-slate-800">
+                <div className="space-y-2 px-4 py-3 sm:px-5">
+                  <p>{s.goal}</p>
+                  <p className="flex items-start gap-2 text-sm font-medium text-amber-900 dark:text-amber-300">
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {s.stop}
+                  </p>
+                  {!actions.yourName.trim() && <p className="text-sm font-medium text-red-700 dark:text-red-400">Enter your name at the top first. It is saved with everything you tick.</p>}
+                </div>
+                <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+                  {s.tasks.map((t) => (
+                    <TaskRow key={t.id} task={t} open={openTask === t.id} onToggle={() => onOpenTask(openTask === t.id ? null : t.id)} notes={notes.filter((n) => n.taskId === t.id)} docs={docs.filter((d) => (t.doc && d.type === t.doc) || d.note === attachNote(t))} actions={actions} renderTool={renderTool} />
+                  ))}
+                </ul>
+                {now && moveLabel && (
+                  <div className="border-t border-slate-100 p-4 sm:px-5 dark:border-slate-800">
+                    {s.done < s.total && <p className="mb-2 text-sm">{s.total - s.done} {s.total - s.done === 1 ? 'thing is' : 'things are'} still open above. Look at them first.</p>}
+                    <button type="button" disabled={actions.busy} onClick={onMove} className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 text-base font-semibold text-white hover:bg-blue-800 disabled:opacity-50 sm:w-auto">
+                      {moveLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -150,31 +158,13 @@ export interface TaskActions {
   onTool: (tool: Tool) => void;
 }
 
-export function StepTasks({ step, openTask, onOpenTask, notes, docs, actions, children }: { step: StepView; openTask: string | null; onOpenTask: (id: string | null) => void; notes: TimelineNote[]; docs: DocumentRecord[]; actions: TaskActions; children?: ReactNode }) {
-  return (
-    <section aria-labelledby="step-title" className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pb-3 pt-4 sm:px-5">
-        <h2 id="step-title" className="text-lg font-semibold">{step.id}. {step.title}</h2>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{step.done} of {step.total} done</p>
-      </div>
-      {!actions.yourName.trim() && <p className="px-4 pb-3 text-sm font-medium text-amber-800 sm:px-5 dark:text-amber-300">Enter your name at the top first. It is saved with everything you tick.</p>}
-      <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-        {step.tasks.map((t) => (
-          <TaskRow key={t.id} task={t} open={openTask === t.id} onToggle={() => onOpenTask(openTask === t.id ? null : t.id)} notes={notes.filter((n) => n.taskId === t.id)} docs={docs.filter((d) => (t.doc && d.type === t.doc) || d.note === attachNote(t))} actions={actions} />
-        ))}
-      </ul>
-      {children}
-    </section>
-  );
-}
-
 const attachNote = (t: TaskView) => `For: ${t.name}`;
 
-function TaskRow({ task: t, open, onToggle, notes, docs, actions }: { task: TaskView; open: boolean; onToggle: () => void; notes: TimelineNote[]; docs: DocumentRecord[]; actions: TaskActions }) {
+function TaskRow({ task: t, open, onToggle, notes, docs, actions, renderTool }: { task: TaskView; open: boolean; onToggle: () => void; notes: TimelineNote[]; docs: DocumentRecord[]; actions: TaskActions; renderTool: (tool: Tool) => ReactNode }) {
   const ticked = t.status === 'completed';
   const canChange = !actions.busy && Boolean(actions.yourName.trim());
   return (
-    <li id={`task-${t.id}`} className={open ? 'bg-slate-50 dark:bg-slate-950/40' : ''}>
+    <li id={`task-${t.id}`} className={`scroll-mt-4 ${open ? 'bg-slate-50 dark:bg-slate-950/40' : ''}`}>
       <div className="flex items-start gap-3 px-4 py-2.5 sm:px-5">
         {t.canTick && !(ticked && !t.doneAt) ? (
           <button
@@ -196,9 +186,10 @@ function TaskRow({ task: t, open, onToggle, notes, docs, actions }: { task: Task
         <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-start gap-3 text-left">
           <span className="min-w-0 flex-1">
             <span className={`block font-medium ${t.done ? 'text-slate-500 dark:text-slate-400' : ''}`}>{t.name}</span>
+            {(!t.done || open) && <span className="block text-sm text-slate-700 dark:text-slate-300">{t.description}</span>}
             <span className="block text-sm text-slate-500 dark:text-slate-400">
               {[
-                t.person,
+                t.person !== 'Dispatcher' && `Who: ${t.person}`,
                 t.doneAt && `done ${short(t.doneAt)}${t.doneBy ? ` by ${t.doneBy}` : ''}`,
                 t.dueAt !== null && `${t.status === 'delayed' ? 'was due' : 'due'} ${dueText(t.dueAt)}`,
                 docs.length > 0 && `${docs.length} file${docs.length === 1 ? '' : 's'}`,
@@ -208,16 +199,16 @@ function TaskRow({ task: t, open, onToggle, notes, docs, actions }: { task: Task
             </span>
             {t.mark?.notes && <span className="mt-0.5 block text-sm">{t.mark.notes}</span>}
           </span>
-          <StatusPill tone={TONE[t.status]}>{TASK_STATUS_LABELS[t.status]}</StatusPill>
+          {QUIET.includes(t.status) ? null : <StatusPill tone={TONE[t.status]}>{TASK_STATUS_LABELS[t.status]}</StatusPill>}
           <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-slate-400 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
       </div>
-      {open && <TaskDetails task={t} notes={notes} docs={docs} actions={actions} />}
+      {open && <TaskDetails task={t} notes={notes} docs={docs} actions={actions} tool={t.tool ? renderTool(t.tool) : null} />}
     </li>
   );
 }
 
-function TaskDetails({ task: t, notes, docs, actions }: { task: TaskView; notes: TimelineNote[]; docs: DocumentRecord[]; actions: TaskActions }) {
+function TaskDetails({ task: t, notes, docs, actions, tool }: { task: TaskView; notes: TimelineNote[]; docs: DocumentRecord[]; actions: TaskActions; tool: ReactNode }) {
   const mark = t.mark ?? emptyTaskMark();
   const [person, setPerson] = useState(mark.person);
   const [text, setText] = useState(mark.notes);
@@ -244,20 +235,54 @@ function TaskDetails({ task: t, notes, docs, actions }: { task: TaskView; notes:
     }
   };
 
+  // The file can be added right here, so there is no need to go to Documents for it.
+  const goLabel = t.tool && !(t.tool === 'documents' && t.doc) ? TOOL_LABELS[t.tool] : undefined;
+  const filesPart = (
+      <div>
+        <p className={labelClass}>Files</p>
+        {docs.length > 0 && (
+          <ul className="mb-2 space-y-1">
+            {docs.map((d) => (
+              <li key={d.id}>
+                <a href={`/api/files/${d.id}`} target="_blank" rel="noreferrer" className="font-medium text-blue-700 hover:underline dark:text-blue-300">{d.fileName}</a>
+                <span className="text-slate-500 dark:text-slate-400"> {DOC_TYPE_LABELS[d.type]}, {short(d.uploadedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <input ref={file} id={`file-${t.id}`} type="file" className="sr-only" disabled={off} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+        <button type="button" disabled={off} onClick={() => file.current?.click()} className={smallButton}>
+          <Paperclip className="h-4 w-4" aria-hidden="true" /> Add {t.doc ? DOC_TYPE_LABELS[t.doc].toLowerCase().replace('bol', 'BOL').replace('pod', 'POD') : 'a file'}
+        </button>
+        {note && <p role="status" className="mt-1 text-slate-600 dark:text-slate-400">{note}</p>}
+      </div>
+  );
+
   return (
     <div className="space-y-4 px-4 pb-5 pt-1 text-sm sm:pl-14 sm:pr-5">
-      <p className="max-w-prose text-slate-700 dark:text-slate-300">{t.description}</p>
-      {!t.canTick && !t.done && <p className="text-slate-500 dark:text-slate-400">This one is ticked by itself when the information is in.</p>}
-
-      {(t.tool || !t.done) && (
+      {t.checks.length > 0 && (
+        <div>
+          <p className="font-semibold">Check:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {t.checks.map((c) => <li key={c}>{c}</li>)}
+          </ul>
+        </div>
+      )}
+      {(t.link || goLabel) && (
         <div className="flex flex-wrap gap-2">
-          {t.tool && (
+          {t.link && (
+            <a href={t.link.href} target="_blank" rel="noreferrer" className={smallButton}>
+              {t.link.label} <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+          )}
+          {goLabel && (
             <button type="button" onClick={() => actions.onTool(t.tool!)} className={smallButton}>
-              {TOOL_LABELS[t.tool]} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              {goLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </div>
       )}
+      {tool}
 
       {t.message && (
         <div>
@@ -275,6 +300,10 @@ function TaskDetails({ task: t, notes, docs, actions }: { task: TaskView; notes:
         </div>
       )}
 
+      {(t.doc || docs.length > 0) && filesPart}
+      <details>
+        <summary className="min-h-[36px] cursor-pointer py-1.5 font-medium">Notes, reminder and calls</summary>
+        <div className="space-y-4 pt-2">
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label htmlFor={`status-${t.id}`} className={labelClass}>Status</label>
@@ -305,25 +334,7 @@ function TaskDetails({ task: t, notes, docs, actions }: { task: TaskView; notes:
         <textarea id={`notes-${t.id}`} rows={2} disabled={off} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text.trim() !== mark.notes && set({ notes: text.trim() })} className={fieldClass} />
       </div>
 
-      <div>
-        <p className={labelClass}>Files</p>
-        {docs.length > 0 && (
-          <ul className="mb-2 space-y-1">
-            {docs.map((d) => (
-              <li key={d.id}>
-                <a href={`/api/files/${d.id}`} target="_blank" rel="noreferrer" className="font-medium text-blue-700 hover:underline dark:text-blue-300">{d.fileName}</a>
-                <span className="text-slate-500 dark:text-slate-400"> {DOC_TYPE_LABELS[d.type]}, {short(d.uploadedAt)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <input ref={file} id={`file-${t.id}`} type="file" className="sr-only" disabled={off} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-        <button type="button" disabled={off} onClick={() => file.current?.click()} className={smallButton}>
-          <Paperclip className="h-4 w-4" aria-hidden="true" /> Add {t.doc ? DOC_TYPE_LABELS[t.doc].toLowerCase().replace('bol', 'BOL').replace('pod', 'POD') : 'a file'}
-        </button>
-        {note && <p role="status" className="mt-1 text-slate-600 dark:text-slate-400">{note}</p>}
-      </div>
-
+          {!t.doc && docs.length === 0 && filesPart}
       <div>
         <p className={labelClass}>Calls and messages about this</p>
         {notes.length > 0 && (
@@ -343,6 +354,8 @@ function TaskDetails({ task: t, notes, docs, actions }: { task: TaskView; notes:
           </button>
         </div>
       </div>
+        </div>
+      </details>
     </div>
   );
 }

@@ -71,15 +71,15 @@ export async function fetchActivity(filter: { collection?: CollectionName; recor
   return data.activity;
 }
 
-/** The Call Desk "Save to Loads" button. */
-export async function saveCallToLoads(draft: unknown) {
+/** The Call Desk "Save to Loads" button, and the form on the Loads page (from: 'loads'). */
+export async function saveCallToLoads(draft: unknown, from?: 'loads') {
   return request<{
     load: DbRecord & { id: string };
     updatedExisting: boolean;
     broker: { id: string; name: string; created: boolean } | null;
     carrierName: string;
     truckLabel: string;
-  }>('/api/loads/from-call-desk', { method: 'POST', body: JSON.stringify({ draft }) });
+  }>('/api/loads/from-call-desk', { method: 'POST', body: JSON.stringify({ draft, from }) });
 }
 
 // --- Calls -----------------------------------------------------------------

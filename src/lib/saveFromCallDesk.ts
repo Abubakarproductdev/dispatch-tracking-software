@@ -22,7 +22,7 @@ export interface SaveFromCallDeskResult {
 }
 
 /** Broker: match by MC (or name), otherwise create it. */
-export async function findOrCreateBroker(draft: LoadDraft): Promise<SaveFromCallDeskResult['broker']> {
+export async function findOrCreateBroker(draft: LoadDraft, source = 'Call Desk'): Promise<SaveFromCallDeskResult['broker']> {
   let broker: SaveFromCallDeskResult['broker'] = null;
   if (draft.broker.companyName.trim() || draft.broker.mcNumber.trim()) {
     const brokers = (await listRecords('brokers')).map((b) => ({ ...withBrokerDefaults(b as Broker), id: b.id }));
@@ -30,16 +30,16 @@ export async function findOrCreateBroker(draft: LoadDraft): Promise<SaveFromCall
     if (match) {
       broker = { id: match.id, name: match.companyName, created: false };
     } else if (draft.broker.companyName.trim()) {
-      const created = await createRecord('brokers', { ...brokerFromCall(draft.broker) }, 'Created from Call Desk');
+      const created = await createRecord('brokers', { ...brokerFromCall(draft.broker) }, `Created from ${source}`);
       broker = { id: created.id, name: draft.broker.companyName.trim(), created: true };
     }
   }
   return broker;
 }
 
-export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCallDeskResult> {
+export async function saveLoadFromCallDesk(draft: LoadDraft, source = 'Call Desk'): Promise<SaveFromCallDeskResult> {
   // 1. Broker
-  const broker = await findOrCreateBroker(draft);
+  const broker = await findOrCreateBroker(draft, source);
 
   // 2. Truck → carrier (only trucks saved on the Drivers & Trucks page have a carrier link).
   const [truck] = (await listRecords('trucks', { id: draft.selectedTruckId })) as (Truck | undefined)[];
@@ -81,9 +81,9 @@ export async function saveLoadFromCallDesk(draft: LoadDraft): Promise<SaveFromCa
     const update = keepAssignment
       ? { ...fromCall, truckId: existing.truckId, truckLabel: existing.truckLabel, carrierId: existing.carrierId, carrierName: existing.carrierName }
       : fromCall;
-    load = (await updateRecord('loads', existing.id, { ...update }, 'Updated from Call Desk')) as LoadRecord;
+    load = (await updateRecord('loads', existing.id, { ...update }, `Updated from ${source}`)) as LoadRecord;
   } else {
-    load = (await createRecord('loads', { ...fields }, 'Saved from Call Desk')) as LoadRecord;
+    load = (await createRecord('loads', { ...fields }, `Saved from ${source}`)) as LoadRecord;
   }
 
   return { load, updatedExisting: Boolean(existing), broker, carrierName: load.carrierName, truckLabel: load.truckLabel };

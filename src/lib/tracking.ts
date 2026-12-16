@@ -114,5 +114,15 @@ export function bolProblems(bol: BolCheck | null, call: CallDetails): string[] {
 
 /** BOL check is complete: photo in, counts entered, seal written down (or no seal). */
 export function bolComplete(bol: BolCheck | null): boolean {
-  return Boolean(bol && bol.photoReceived && (bol.bolPieces !== null || bol.bolPallets !== null) && bol.bolWeightLbs !== null && (bol.noSeal || bol.sealNumber.trim()));
+  return Boolean(bol && bolMissing(bol).length === 0);
+}
+
+/** What is still needed before the BOL check is complete, in plain words. */
+export function bolMissing(bol: BolCheck): string[] {
+  return [
+    !bol.photoReceived && 'BOL photo',
+    bol.bolPieces === null && bol.bolPallets === null && 'pieces or pallets',
+    bol.bolWeightLbs === null && 'weight',
+    !bol.noSeal && !bol.sealNumber.trim() && 'seal number',
+  ].filter((x) => typeof x === 'string');
 }
