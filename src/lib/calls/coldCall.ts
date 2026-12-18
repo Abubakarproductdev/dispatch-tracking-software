@@ -35,11 +35,11 @@ const hard = (id: string, label: string, say: string): SheetReply => ({ id, labe
 export const COLD_SCRIPT: SheetQuestion[] = [
   {
     id: 'cold_open', title: 'Opening',
-    say: (d, c) => `Hi${str(d, 'ownerName') ? ` ${str(d, 'ownerName')}` : ''}, this is ${c.me} with ${c.company}. You don’t know me, this is a cold call. If you’re parked, can I have 30 seconds?`,
+    say: (_d, c) => `Hi, my name is ${c.me}. I am calling from ${c.company}. I have questions regarding your trucking business. Can I have a minute with you?`,
     replies: [
-      { id: 'yes', label: 'Yes' },
+      { id: 'yes', label: 'Yes', say: 'Thank you. We provide dispatch services.' },
       back('driving', 'Driving or busy', 'No problem, drive safe. What time should I call you?'),
-      { id: 'who', label: 'Who is this?', say: (_d, c) => `${c.me} with ${c.company}. We find loads for truckers and talk to the brokers for them. Can I have 30 seconds?` },
+      { id: 'who', label: 'Who is this?', say: (_d, c) => `${c.me} with ${c.company}. We find loads for truckers and talk to the brokers for them. Can I have a minute with you?` },
       back('other_person', 'Someone else answered', 'When is a good time to reach the owner?', { fields: [{ key: 'decisionMaker', label: 'Owner’s name and phone', type: 'text' }, callAgain] }),
       { id: 'no_answer', label: 'No answer', fields: [callAgain], result: 'no_answer' },
       {
@@ -50,15 +50,15 @@ export const COLD_SCRIPT: SheetQuestion[] = [
     ],
   },
   {
-    id: 'cold_finds', title: 'Finds loads by',
-    say: 'The reason I’m calling: we find the loads, call the brokers and do the paperwork. You say yes or no to every load. How do you find loads now?',
+    id: 'cold_finds', title: 'Dispatching',
+    say: 'Are you dispatching yourself, or working with a dispatcher?',
     replies: [
       {
-        id: 'self', label: 'I find my own', say: 'Makes sense. How many hours a week does that take you?', set: { findsLoads: ['Load boards (DAT, Truckstop…)'], hasDispatcher: 'no' },
+        id: 'self', label: 'Myself', say: 'Makes sense. How many hours a week does that take you?', set: { findsLoads: ['Load boards (DAT, Truckstop…)'], hasDispatcher: 'no' },
         fields: [{ key: 'hoursOnLoads', label: 'Hours a week', type: 'number' }],
       },
       { id: 'brokers', label: 'I have my own brokers', say: 'Good, keep them. We can fill the empty days and the way back.', set: { findsLoads: ['Direct brokers'], hasDispatcher: 'no' } },
-      { id: 'dispatcher', label: 'I have a dispatcher', set: hasDispatcher, ask: [happyWithThem('cold_happy')] },
+      { id: 'dispatcher', label: 'With a dispatcher', set: hasDispatcher, ask: [happyWithThem('cold_happy')] },
       {
         id: 'leased', label: 'I’m leased to a company', set: { authorityOwner: 'leased', findsLoads: ['Company they are leased to'] },
         ask: [{
