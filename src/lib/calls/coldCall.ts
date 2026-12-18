@@ -20,12 +20,31 @@ export const COLD_PERSON: CallField[] = [
 const back = (id: string, label: string, say: string, more: Partial<SheetReply> = {}): SheetReply => ({ id, label, say, fields: [callAgain], result: 'call_back_later', ...more });
 const goodbye = (id: string, label: string, more: Partial<SheetReply> = {}): SheetReply => ({ id, label, say: 'No problem. Thanks for your time. Drive safe.', result: 'not_interested', ...more });
 
+/** After the first question, the call goes on in this order. */
+const REST = ['cold_hard', 'cold_truck', 'cold_mc', 'cold_lanes', 'cold_rate', 'cold_place', 'cold_close', 'cold_details'];
+const AFTER_HARD = REST.slice(1);
+
 const hasDispatcher: CallData = { hasDispatcher: 'yes', findsLoads: ['Dispatcher'] };
-const happyWithThem = (id: string): SheetQuestion => ({
-  id, title: 'Happy with the dispatcher', say: 'Good. Do they get you the routes and rates you want?',
+const problem = (id: string, label: string, say: string, painPoint?: string): SheetReply => ({ id, label, say, set: { dispatcherProblem: label, ...(painPoint ? { painPoint } : {}) } });
+/** With `goOn`, the rest of the call follows right here, in the same conversation. */
+const happyWithThem = (id: string, goOn = false): SheetQuestion => ({
+  id, title: 'Happy with the dispatcher', say: 'Good. Does your dispatcher keep you loaded, and get you the rates you want?',
   replies: [
     back('yes', 'Yes', 'Glad to hear it. Can I check in with you next month?'),
-    { id: 'no', label: 'Not really', say: 'What would you change?', fields: [{ key: 'dispatcherProblem', label: 'What to change', type: 'text' }] },
+    {
+      id: 'no', label: 'Not really', say: 'Sorry to hear that.',
+      ask: [{
+        id: `${id}_problem`, title: 'Problem with the dispatcher', say: 'What’s the main problem?',
+        replies: [
+          problem('rates', 'Low rates', 'We ask the broker for more before we book. You see the rate first, and you say yes or no.', 'Low rates'),
+          problem('loads', 'Not enough loads', 'We start looking for your next load before you unload, so you don’t sit empty.', 'Empty miles'),
+          problem('reach', 'Hard to reach them', 'With us you always know who your dispatcher is, and you can call them.'),
+          problem('forced', 'They push loads I don’t want', 'With us you say yes or no to every load. You pick your routes and your home time.'),
+          { id: 'other', label: 'Another problem', fields: [{ key: 'dispatcherProblem', label: 'What problem', type: 'text' }] },
+        ],
+      }],
+      ...(goOn ? { then: AFTER_HARD, covers: ['cold_hard'] } : {}),
+    },
     back('contract', 'I have a contract', 'OK. When does it end? I’ll call you then.'),
   ],
 });
@@ -55,22 +74,22 @@ export const COLD_SCRIPT: SheetQuestion[] = [
     replies: [
       {
         id: 'self', label: 'Myself', say: 'Makes sense. How many hours a week does that take you?', set: { findsLoads: ['Load boards (DAT, Truckstop…)'], hasDispatcher: 'no' },
-        fields: [{ key: 'hoursOnLoads', label: 'Hours a week', type: 'number' }],
+        fields: [{ key: 'hoursOnLoads', label: 'Hours a week', type: 'number' }], then: REST,
       },
-      { id: 'brokers', label: 'I have my own brokers', say: 'Good, keep them. We can fill the empty days and the way back.', set: { findsLoads: ['Direct brokers'], hasDispatcher: 'no' } },
-      { id: 'dispatcher', label: 'With a dispatcher', set: hasDispatcher, ask: [happyWithThem('cold_happy')] },
+      { id: 'brokers', label: 'I have my own brokers', say: 'Good, keep them. We can fill the empty days and the way back.', set: { findsLoads: ['Direct brokers'], hasDispatcher: 'no' }, then: REST },
+      { id: 'dispatcher', label: 'With a dispatcher', set: hasDispatcher, ask: [happyWithThem('cold_happy', true)] },
       {
         id: 'leased', label: 'I’m leased to a company', set: { authorityOwner: 'leased', findsLoads: ['Company they are leased to'] },
         ask: [{
           id: 'cold_leased', title: 'Can use own dispatcher', say: 'Do they let you use your own dispatcher?',
           replies: [
-            { id: 'yes', label: 'Yes' },
+            { id: 'yes', label: 'Yes', then: REST },
             back('ask', 'I’ll ask them', 'Great. When should I call you again?'),
             { id: 'no', label: 'No', say: 'OK. If you get your own MC, call me. Drive safe.', result: 'not_qualified' },
           ],
         }],
       },
-      { id: 'nothing', label: 'I have no loads now', say: 'OK, let’s see what your truck needs.' },
+      { id: 'nothing', label: 'I have no loads now', say: 'OK, let’s see what your truck needs.', then: REST },
       {
         id: 'no_truck', label: 'I have no truck now',
         ask: [{

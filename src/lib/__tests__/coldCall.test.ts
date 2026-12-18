@@ -4,7 +4,7 @@ import { emptyCarrierFields } from '../carrierReadiness';
 import { applyToCarrier, applyToTruck, findSameCarrier, newTruckFor } from '../calls/carrierFromCall';
 import { COLD_PERSON, COLD_REPLIES, COLD_SCRIPT, COLD_SHEET, coldCarryOver, coldOutcome } from '../calls/coldCall';
 import { finishProblems, OUTCOMES, phoneWarning } from '../calls/outcomes';
-import { allQuestions, chooseReply, sayText, sheetSummary, type SheetState } from '../calls/sheet';
+import { allQuestions, chooseReply, movedQuestions, sayText, sheetSummary, type SheetState } from '../calls/sheet';
 import type { CallRecord } from '@/types/call';
 
 const ctx = { me: 'Sam', company: 'ABC Dispatch', fee: '7%', place: 'Dallas', myPhone: '5550100' };
@@ -109,4 +109,20 @@ test('warns before calling a number again, always when they asked us to stop', (
   assert.match(phoneWarning([call('2', {})], '2095550100', now)!, /You called this number.*No answer/);
   assert.equal(phoneWarning([call('2', {})], '2095550100', { ...now, followUpOf: '2' }), undefined);
   assert.equal(phoneWarning([call('2', {})], '2095550199', now), undefined);
+});
+
+test('cold call: a reply carries the call on, and the main list drops what it already covers', () => {
+  const ids = new Set(COLD_SCRIPT.map((q) => q.id));
+  for (const q of allQuestions(COLD_SHEET)) for (const r of q.replies ?? []) for (const id of [...(r.then ?? []), ...(r.covers ?? [])]) assert.ok(ids.has(id), `${q.id}/${r.id}: ${id}`);
+  let s = pick(pick(start, 'cold_open', 'yes'), 'cold_finds', 'dispatcher');
+  assert.equal(movedQuestions(COLD_SCRIPT, s.path).moved.size, 0);
+  s = pick(s, 'cold_happy', 'no');
+  const { moved, covered } = movedQuestions(COLD_SCRIPT, s.path);
+  assert.deepEqual([...covered], ['cold_hard']);
+  assert.deepEqual([...moved], ['cold_truck', 'cold_mc', 'cold_lanes', 'cold_rate', 'cold_place', 'cold_close', 'cold_details']);
+  s = pick(pick(s, 'cold_happy_problem', 'rates'), 'cold_close', 'yes');
+  assert.equal(s.data.painPoint, 'Low rates');
+  assert.equal(coldOutcome(s.path), 'interested');
+  // The side "I already have a dispatcher" answer does not move the main questions.
+  assert.equal(movedQuestions(COLD_SCRIPT, pick(start, 'say_dispatcher', 'said').path).moved.size, 0);
 });

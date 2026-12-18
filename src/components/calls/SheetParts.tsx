@@ -14,6 +14,8 @@ export interface SheetTools {
   onChoose: (q: SheetQuestion, replyId: string) => void;
   /** Something extra above the boxes of a question. */
   panel?: (q: SheetQuestion) => ReactNode;
+  /** A main question, by id: for the ones a reply carries on with (`then`). */
+  main?: (id: string) => SheetQuestion | undefined;
 }
 
 export function FieldGrid({ prefix, fields, data, onData }: { prefix: string; fields: CallField[]; data: CallData; onData: (patch: CallData) => void }) {
@@ -35,8 +37,8 @@ export function ReplyBody({ q, reply, tools }: { q: SheetQuestion; reply: SheetR
     <div aria-live="polite" className="space-y-4 empty:hidden">
       {say && <p className="text-base font-medium text-blue-800 dark:text-blue-300">{say}</p>}
       <FieldGrid prefix={`${q.id}-${reply.id}`} fields={shownFields(reply.fields, state.data)} data={state.data} onData={onData} />
-      {reply.ask?.map((f) => (
-        <div key={f.id} className="space-y-3 border-l-2 border-slate-200 pl-4 dark:border-slate-700">
+      {[...(reply.ask ?? []), ...(reply.then ?? []).flatMap((id) => tools.main?.(id) ?? [])].map((f) => (
+        <div key={f.id} id={reply.then?.includes(f.id) ? `ask-${f.id}` : undefined} className="scroll-mt-4 space-y-3 border-l-2 border-slate-200 pl-4 dark:border-slate-700">
           <h3 className="text-base font-semibold">{sayText(f.say, state.data, ctx)}</h3>
           <QuestionBody q={f} tools={tools} />
         </div>
