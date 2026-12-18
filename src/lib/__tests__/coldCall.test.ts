@@ -4,7 +4,7 @@ import { emptyCarrierFields } from '../carrierReadiness';
 import { applyToCarrier, applyToTruck, findSameCarrier, newTruckFor } from '../calls/carrierFromCall';
 import { COLD_PERSON, COLD_REPLIES, COLD_SCRIPT, COLD_SHEET, coldCarryOver, coldOutcome } from '../calls/coldCall';
 import { finishProblems, OUTCOMES, phoneWarning } from '../calls/outcomes';
-import { allQuestions, chooseReply, movedQuestions, sayText, sheetSummary, type SheetState } from '../calls/sheet';
+import { allQuestions, chooseReply, sayText, sheetSummary, type SheetState } from '../calls/sheet';
 import type { CallRecord } from '@/types/call';
 
 const ctx = { me: 'Sam', company: 'ABC Dispatch', fee: '7%', place: 'Dallas', myPhone: '5550100' };
@@ -46,7 +46,7 @@ test('cold call: the last thing they said decides the result', () => {
   assert.equal(coldOutcome(s.path), null);
   s = pick(pick(s, 'say_not_interested', 'said'), 'cold_why_not', 'no');
   assert.equal(coldOutcome(s.path), 'not_interested');
-  s = pick(s, 'cold_close', 'yes'); // they changed their mind
+  s = pick(pick(s, 'cold_finds', 'self'), 'cold_self_close', 'yes'); // they changed their mind
   assert.equal(coldOutcome(s.path), 'interested');
   s = pick(s, 'say_stop', 'said');
   assert.equal(coldOutcome(s.path), 'not_interested');
@@ -63,8 +63,8 @@ test('cold call: an answer used in two places stays when only one is taken back'
 });
 
 test('cold call: the answers become a carrier and a truck', () => {
-  let s = pick(pick(start, 'cold_finds', 'self'), 'cold_hard', 'rates');
-  s = pick(s, 'cold_mc', 'own');
+  let s = pick(pick(start, 'cold_finds', 'self'), 'cold_self_hard', 'rates');
+  s = pick(s, 'cold_self_close', 'yes');
   s = { ...s, data: { ...s.data, companyName: 'Al Trucking', ownerName: 'Al', phone: '2095550100', hoursOnLoads: '12', authorityAge: '1 to 2 years', trailerType: 'reefer', lengthFeet: '53', maxPayloadLbs: '43,000', truckCount: '2', preferredLanes: 'CA to TX', homeTime: 'weekends', minRatePerMile: '2.5', location: 'Fresno, CA' } };
   const c = applyToCarrier(emptyCarrierFields(), s.data, stamp);
   assert.deepEqual([c.companyName, c.ownerName, c.phone, c.profile.truckCount, c.profile.preferredLanes, c.profile.authorityAge], ['Al Trucking', 'Al', '2095550100', '2', 'CA to TX', '1 to 2 years']);
@@ -72,16 +72,17 @@ test('cold call: the answers become a carrier and a truck', () => {
   assert.equal(applyToCarrier(c, s.data, stamp).notes, c.notes); // a second call does not repeat the note
   const t = applyToTruck(newTruckFor('c1'), s.data, stamp);
   assert.deepEqual([t.equipment, t.lengthFeet, t.maxPayloadLbs, t.minTargetPerTotalMile, t.availability?.location], ['reefer', 53, 43000, 2.5, 'Fresno, CA']);
-  assert.ok(sheetSummary(COLD_SHEET, s).some((l) => l.startsWith('Hardest part: Low rates')));
+  assert.ok(sheetSummary(COLD_SHEET, s).some((l) => l.startsWith('Dispatching: Myself, Low rates, Yes')));
 });
 
 test('cold call: calling back keeps the facts, not the goodbye or where the truck was', () => {
-  let s = pick(pick(pick(start, 'cold_open', 'yes'), 'cold_hard', 'home'), 'cold_close', 'think');
+  let s = pick(pick(pick(start, 'cold_open', 'yes'), 'cold_finds', 'self'), 'cold_self_hard', 'empty');
+  s = pick(s, 'cold_self_close', 'think');
   s = pick(s, 'say_driving', 'said');
   s = { ...s, data: { ...s.data, ownerName: 'Al', location: 'Fresno', followUpAt: 'x', concern: 'fee' } };
   const next = coldCarryOver(s.data, s.path);
-  assert.deepEqual(next.path.map((p) => p.nodeId), ['cold_hard']);
-  assert.deepEqual(next.data, { painPoint: 'Getting home', ownerName: 'Al' });
+  assert.deepEqual(next.path, []);
+  assert.deepEqual(next.data, { findsLoads: ['Load boards (DAT, Truckstop…)'], hasDispatcher: 'no', painPoint: 'Empty miles', ownerName: 'Al' });
 });
 
 test('cold call: what is needed before saving', () => {
@@ -111,18 +112,15 @@ test('warns before calling a number again, always when they asked us to stop', (
   assert.equal(phoneWarning([call('2', {})], '2095550199', now), undefined);
 });
 
-test('cold call: a reply carries the call on, and the main list drops what it already covers', () => {
-  const ids = new Set(COLD_SCRIPT.map((q) => q.id));
-  for (const q of allQuestions(COLD_SHEET)) for (const r of q.replies ?? []) for (const id of [...(r.then ?? []), ...(r.covers ?? [])]) assert.ok(ids.has(id), `${q.id}/${r.id}: ${id}`);
-  let s = pick(pick(start, 'cold_open', 'yes'), 'cold_finds', 'dispatcher');
-  assert.equal(movedQuestions(COLD_SCRIPT, s.path).moved.size, 0);
-  s = pick(s, 'cold_happy', 'no');
-  const { moved, covered } = movedQuestions(COLD_SCRIPT, s.path);
-  assert.deepEqual([...covered], ['cold_hard']);
-  assert.deepEqual([...moved], ['cold_truck', 'cold_mc', 'cold_lanes', 'cold_rate', 'cold_place', 'cold_close', 'cold_details']);
-  s = pick(pick(s, 'cold_happy_problem', 'rates'), 'cold_close', 'yes');
-  assert.equal(s.data.painPoint, 'Low rates');
+
+test('cold call: two questions up front, only two answers to the second, details only after a yes', () => {
+  assert.deepEqual(COLD_SCRIPT.map((q) => q.id), ['cold_open', 'cold_finds']);
+  assert.deepEqual(COLD_SCRIPT[1].replies!.map((r) => r.label), ['Myself', 'With a dispatcher']);
+  let s = pick(pick(pick(start, 'cold_open', 'yes'), 'cold_finds', 'dispatcher'), 'cold_happy', 'no');
+  s = pick(pick(s, 'cold_problem', 'rates'), 'cold_disp_close', 'yes');
+  assert.equal(s.data.dispatcherProblem, 'Low rates');
   assert.equal(coldOutcome(s.path), 'interested');
-  // The side "I already have a dispatcher" answer does not move the main questions.
-  assert.equal(movedQuestions(COLD_SCRIPT, pick(start, 'say_dispatcher', 'said').path).moved.size, 0);
+  const details = allQuestions(COLD_SHEET).filter((q) => q.title === 'Details');
+  assert.equal(details.length, 2);
+  for (const d of details) assert.ok(d.fields!.some((f) => f.key === 'trailerType'));
 });

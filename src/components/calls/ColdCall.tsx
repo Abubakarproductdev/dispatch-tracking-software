@@ -8,7 +8,7 @@ import { useYourName } from '@/components/ui/useYourName';
 import { COLD_PERSON, COLD_REPLIES, COLD_SCRIPT, COLD_SHEET, coldOutcome } from '@/lib/calls/coldCall';
 import { str, type CallField, type ScriptContext } from '@/lib/calls/engine';
 import { NEEDS_FOLLOW_UP, OUTCOMES, OUTCOME_LABELS, finishProblems } from '@/lib/calls/outcomes';
-import { answerText, chooseReply, movedQuestions, pickedReply, sayText, type SheetQuestion, type SheetState } from '@/lib/calls/sheet';
+import { answerText, chooseReply, pickedReply, sayText, type SheetQuestion, type SheetState } from '@/lib/calls/sheet';
 import type { CallData, CallFields, CallOutcome, CallRecord } from '@/types/call';
 import { chipClass } from './CallFieldInput';
 import { MyDetails } from './MyDetails';
@@ -70,7 +70,6 @@ export function ColdCall({
     ctx,
     onData: setData,
     onChoose: (q, replyId) => answer(q, pickedReply(q, path)?.id === replyId ? null : replyId),
-    main: (id) => COLD_SCRIPT.find((q) => q.id === id),
   };
 
   /** First tap notes it and shows the answer. A tap on the open one takes it back. */
@@ -107,9 +106,7 @@ export function ColdCall({
 
   const warn = warning(str(data, 'phone'));
   const answered = (q: SheetQuestion) => Boolean(answerText(q, state));
-  const { moved, covered } = movedQuestions(COLD_SCRIPT, path);
-  const numbered = COLD_SCRIPT.map((q, i) => ({ q, n: i + 1 })).filter(({ q }) => !covered.has(q.id));
-  const left = numbered.filter(({ q }) => !answered(q));
+  const left = COLD_SCRIPT.map((q, i) => ({ q, n: i + 1 })).filter(({ q }) => !answered(q));
 
   const replyList = (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -157,10 +154,10 @@ export function ColdCall({
         </div>
 
         <ol className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
-          {numbered.filter(({ q }) => !moved.has(q.id)).map(({ q, n }) => (
+          {COLD_SCRIPT.map((q, i) => (
             <li key={q.id} id={`ask-${q.id}`} className="flex scroll-mt-4 gap-3 px-4 py-5">
               <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums ${answered(q) ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>
-                {answered(q) ? <Check aria-label={`${n}, asked`} className="size-4" /> : n}
+                {answered(q) ? <Check aria-label={`${i + 1}, asked`} className="size-4" /> : i + 1}
               </span>
               <div className="min-w-0 flex-1 space-y-3">
                 <h2 className="text-lg font-semibold leading-snug">{sayText(q.say, data, ctx)}</h2>
@@ -177,7 +174,7 @@ export function ColdCall({
         </div>
 
         <div className="space-y-4">
-          {left.length > 0 && left.length < numbered.length && (
+          {left.length > 0 && left.length < COLD_SCRIPT.length && (
             <p className="flex flex-wrap items-center gap-2 text-sm">
               Not asked yet:
               {left.map(({ q, n }) => (

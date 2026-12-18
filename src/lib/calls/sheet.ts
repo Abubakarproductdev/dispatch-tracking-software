@@ -21,10 +21,6 @@ export interface SheetReply {
   ask?: SheetQuestion[];
   /** How the call most likely ends after this reply. The dispatcher can still change it. */
   result?: CallOutcome;
-  /** Main questions that carry on this conversation: shown here, in this order, and no longer in the main list. */
-  then?: string[];
-  /** Main questions this reply already answered: no longer shown. */
-  covers?: string[];
 }
 
 export interface SheetQuestion {
@@ -57,12 +53,6 @@ export function pickedReply(q: SheetQuestion, path: CallStep[]): SheetReply | nu
 /** The questions that count now: the main ones, plus the follow-ups of the picked replies. */
 export function activeQuestions(sheet: SheetQuestion[], path: CallStep[]): SheetQuestion[] {
   return sheet.flatMap((q) => [q, ...activeQuestions(pickedReply(q, path)?.ask ?? [], path)]);
-}
-
-/** Main questions that moved into a conversation, or that a reply already answered. */
-export function movedQuestions(sheet: SheetQuestion[], path: CallStep[]): { moved: Set<string>; covered: Set<string> } {
-  const replies = activeQuestions(sheet, path).flatMap((q) => pickedReply(q, path) ?? []);
-  return { moved: new Set(replies.flatMap((r) => r.then ?? [])), covered: new Set(replies.flatMap((r) => r.covers ?? [])) };
 }
 
 const setOf = (r: SheetReply, d: CallData): CallData => (typeof r.set === 'function' ? r.set(d) : (r.set ?? {}));
