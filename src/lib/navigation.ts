@@ -1,5 +1,7 @@
 import {
   Building2,
+  CloudSun,
+  LineChart,
   Handshake,
   LayoutDashboard,
   Package,
@@ -7,6 +9,7 @@ import {
   PhoneOutgoing,
   Receipt,
   TriangleAlert,
+  LifeBuoy,
   Truck,
   type LucideIcon,
 } from 'lucide-react';
@@ -58,6 +61,22 @@ export const NAV_ITEMS: NavItem[] = [
       'Every load with one stage, a "Next action" box, a stage checklist, stops, rate, timeline and documents.',
   },
   {
+    href: '/market',
+    label: 'Market Check',
+    icon: LineChart,
+    main: true,
+    planStep: 0,
+    summary: 'Rate per mile, trip costs and profit for an offer, next to the rates of loads you booked before on similar lanes.',
+  },
+  {
+    href: '/weather',
+    label: 'Route Weather',
+    icon: CloudSun,
+    main: true,
+    planStep: 0,
+    summary: 'Weather from Xweather and Tomorrow.io at each city of your chosen route, for the hour the truck is there.',
+  },
+  {
     href: '/carriers',
     label: 'Carriers',
     icon: Building2,
@@ -90,6 +109,13 @@ export const NAV_ITEMS: NavItem[] = [
       'Lumper, detention, layover, TONU, breakdowns, theft, shortages and more, each with a step list and a sample broker message.',
   },
   {
+    href: '/problems/solver',
+    label: 'Problem solver',
+    icon: LifeBuoy,
+    planStep: 11,
+    summary: 'Twenty step-by-step playbooks: what to do now, who to call, what to say, what proof to keep.',
+  },
+  {
     href: '/invoices',
     label: 'Invoices',
     icon: Receipt,
@@ -107,5 +133,8 @@ export function getNavItem(href: string): NavItem {
 
 export function isActivePath(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
-  return pathname === href || pathname.startsWith(`${href}/`);
+  if (pathname === href) return true;
+  // A page with its own menu item (e.g. /problems/solver) does not also light up its parent.
+  if (NAV_ITEMS.some((i) => i.href !== href && i.href.startsWith(`${href}/`) && (pathname === i.href || pathname.startsWith(`${i.href}/`)))) return false;
+  return pathname.startsWith(`${href}/`);
 }

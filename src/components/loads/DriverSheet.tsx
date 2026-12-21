@@ -280,12 +280,28 @@ function SheetBody({ sheet, version }: { sheet: DriverSheet; version: number }) 
           </ul>
         </section>
       )}
+      {sheet.weather && (
+        <section className={`break-inside-avoid rounded-lg border-2 p-3 ${sheet.weather.level === 'red' ? 'border-red-600' : sheet.weather.level === 'amber' ? 'border-amber-500' : 'border-slate-300'}`}>
+          <h2 className="mb-1 font-bold uppercase">Route and weather</h2>
+          <p className="text-xs">Checked {new Date(sheet.weather.checkedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {sheet.weather.route}</p>
+          <ul className="list-disc pl-5">
+            {(sheet.weather.warnings.length ? sheet.weather.warnings : ['No weather warnings on the route at the time of the check.']).map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+            {sheet.weather.advice.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs">Weather can change. A forecast does not mean the road is open or safe: check the state 511 / DOT site and drive to conditions.</p>
+        </section>
+      )}
       <section className="break-inside-avoid rounded-lg border-2 border-slate-900 p-3">
         <h2 className="mb-1 font-bold uppercase">Remember</h2>
         <ul className="list-disc pl-5 font-medium">
           {sheet.reminders.map((r) => (
             <li key={r}>{r}</li>
           ))}
+          <li>If the weather or road is dangerous, stop in a safe place and call dispatch. No appointment is worth an accident.</li>
         </ul>
       </section>
     </article>

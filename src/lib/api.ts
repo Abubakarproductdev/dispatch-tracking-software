@@ -5,7 +5,7 @@
 import { todayLocal } from '@/lib/carrierReadiness';
 import type { FinishResult, StartCall } from '@/lib/calls/server';
 import type { CallFields, CallRecord } from '@/types/call';
-import type { LatLon, PlanRequest, PlanResponse, PointWeather, RoadsResponse } from '@/types/route';
+import type { RouteWeatherResponse, UsageView, WaypointInput } from '@/types/weather';
 import type { ActivityEntry, CollectionName, DbRecord, RecordFields } from '@/lib/db';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -93,15 +93,10 @@ export const autosaveCall = (id: string, fields: Partial<CallFields>) =>
 export const finishCall = (id: string, fields: Partial<CallFields>) =>
   request<FinishResult>(`/api/calls/${encodeURIComponent(id)}/finish`, { method: 'POST', body: JSON.stringify({ fields, today: todayLocal() }) });
 
-// --- Route map --------------------------------------------------------------
+// --- Weather (Xweather and Tomorrow.io, through this app's server) ------------
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 
-/** Which map services have a key. The keys themselves never come to the browser. */
-export const fetchRouteStatus = () => request<{ truckRouting: boolean; states: string[] }>('/api/route/status');
-export const planRoute = (body: PlanRequest) => request<PlanResponse>('/api/route/plan', post(body));
-export const fetchRouteWeather = async (points: { lat: number; lon: number; at: number }[]) =>
-  (await request<{ weather: (PointWeather | null)[] }>('/api/route/weather', post({ points }))).weather;
-export const fetchRoads = (body: { line: LatLon[]; states: string[]; isRoute: boolean }) => request<RoadsResponse>('/api/route/roads', post(body));
-export const fetchTruckStopsNear = async ([lat, lon]: LatLon) =>
-  (await request<{ stops: { name: string; address: string; miles: number; at: LatLon }[] }>(`/api/route/plan?lat=${lat}&lon=${lon}`)).stops;
+/** Which weather providers are connected and how much of their limits is used. Keys never reach the browser. */
+export const fetchWeatherStatus = () => request<{ usage: UsageView[] }>('/api/weather/status');
+export const checkRouteWeather = (waypoints: WaypointInput[]) => request<RouteWeatherResponse>('/api/weather/route', post({ waypoints }));

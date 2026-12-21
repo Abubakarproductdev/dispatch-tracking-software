@@ -9,6 +9,7 @@ export const COLLECTIONS = [
   'invoices',
   'documents',
   'calls',
+  'market_observations',
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];

@@ -10,6 +10,7 @@ import type { CarrierFields } from '@/types/carrier';
 import type { DocumentFields } from '@/types/document';
 import type { DriverFields, TruckFields } from '@/types/fleet';
 import type { InvoiceFields } from '@/types/invoice';
+import type { MarketObservationFields } from '@/types/market';
 import type { LoadFields } from '@/types/loadRecord';
 import type { ProblemFields } from '@/types/problem';
 
@@ -89,6 +90,7 @@ const loads: Shape<LoadFields> = {
   truckId: ref('trucks'), truckLabel: text, driverId: ref('drivers'), dispatcherName: text,
   callDeskDraftId: text, call: group, checks: group, timeline: list,
   carrierApproval: groupOrEmpty, rcCheck: groupOrEmpty, driverSheet: groupOrEmpty, tracking: groupOrEmpty, tasks: group, hos: groupOrEmpty,
+  routePlan: groupOrEmpty, bookingOverrides: group, closing: groupOrEmpty,
 };
 
 const problems: Shape<ProblemFields> = {
@@ -123,7 +125,14 @@ const calls: Shape<CallFields> = {
   followUpAt: textOrEmpty, followUpOf: ref('calls'), followUpDone: yesNo, notes: text, startedAt: text, endedAt: textOrEmpty,
 };
 
-export const SCHEMA: Record<CollectionName, Record<string, FieldRule>> = { carriers, drivers, trucks, brokers, loads, problems, invoices, documents, calls };
+const market_observations: Shape<MarketObservationFields> = {
+  originCity: text, originState: text, destinationCity: text, destinationState: text,
+  equipment: oneOf('box_truck', 'dry_van', 'reefer', 'flatbed', 'step_deck', 'power_only', 'sprinter_van', 'other'),
+  rate: numberOrEmpty, loadedMiles: numberOrEmpty, observedOn: text,
+  source: oneOf('broker_offer', 'broker_quote', 'load_board_seen', 'carrier_feedback', 'other'), note: text, recordedBy: text,
+};
+
+export const SCHEMA: Record<CollectionName, Record<string, FieldRule>> = { carriers, drivers, trucks, brokers, loads, problems, invoices, documents, calls, market_observations };
 
 /** What is searched for often. MongoDB keeps an index for each, so it stays fast with a lot of data. */
 export const INDEXES: Record<CollectionName | 'activity', Record<string, 1 | -1>[]> = {
@@ -136,6 +145,7 @@ export const INDEXES: Record<CollectionName | 'activity', Record<string, 1 | -1>
   invoices: [{ loadId: 1 }, { carrierId: 1, invoiceNumber: 1 }],
   documents: [{ ownerType: 1, ownerId: 1 }, { loadId: 1 }],
   calls: [{ kind: 1, status: 1 }, { carrierId: 1 }, { followUpAt: 1 }],
+  market_observations: [{ originState: 1, destinationState: 1 }],
   activity: [{ at: -1 }, { recordId: 1, at: -1 }],
 };
 

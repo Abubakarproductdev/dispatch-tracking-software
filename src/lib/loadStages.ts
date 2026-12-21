@@ -33,6 +33,8 @@ export interface LoadContext {
   docs?: { type: string; status: 'missing' | 'requested' | 'received' | 'checked' | 'needs_replacement' }[];
   /** Titles of open problems that stop the load moving on (critical, or e.g. receiver refused). */
   blockingProblems?: string[];
+  /** Must-pass booking checks that are not green (Booking check tab). */
+  bookingCheck?: { id: string; text: string }[];
 }
 
 export interface ChecklistItem {
@@ -214,6 +216,9 @@ export function getNextAction(ctx: LoadContext): NextAction {
     for (const b of bookingBlockers(ctx)) {
       if (b.id === 'block.rc' || b.id === 'block.available') continue;
       missing.push({ id: b.id, label: b.text, kind: 'auto', done: false, isProblem: true });
+    }
+    for (const b of ctx.bookingCheck ?? []) {
+      missing.push({ id: b.id, label: b.text, kind: 'auto', done: false, isProblem: true, fixHint: 'See the “Booking check” tab.' });
     }
   }
 

@@ -3,6 +3,7 @@
  * Carrier pay is never shown on it. No file or network access here.
  */
 import type { CallDetails, LoadFields, SheetVersion } from '@/types/loadRecord';
+import type { SavedRoutePlan } from '@/types/weather';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
 import { stopTimeText } from '@/lib/loadStages';
 
@@ -31,6 +32,28 @@ export interface DriverSheet {
   rules: string[];
   tracking: string[];
   reminders: string[];
+  /** From the last Route weather check. Not part of the version fingerprint: re-checking weather does not make the sheet "outdated". */
+  weather: SheetWeather | null;
+}
+
+export interface SheetWeather {
+  checkedAt: string;
+  route: string;
+  level: 'red' | 'amber' | 'green';
+  warnings: string[];
+  advice: string[];
+}
+
+/** Weather lines for the driver from a saved route check. */
+export function sheetWeather(plan: SavedRoutePlan | null): SheetWeather | null {
+  if (!plan) return null;
+  return {
+    checkedAt: plan.checkedAt,
+    route: plan.waypoints.map((w) => w.name || w.label).join(' → '),
+    level: plan.level,
+    warnings: plan.waypoints.filter((w) => w.warnings.length).map((w) => `${w.name || w.label}${w.eta ? ` (about ${w.eta})` : ''}: ${w.warnings.join('; ')}`),
+    advice: plan.recommendations.slice(0, 5),
+  };
 }
 
 const unknown = (v: string | number | null | undefined, suffix = '') =>
@@ -42,7 +65,7 @@ function mapUrl(s: CallDetails['stops'][number]): string | null {
 }
 
 export function buildDriverSheet(
-  load: Pick<LoadFields, 'brokerLoadNumber' | 'brokerName' | 'carrierName' | 'truckLabel' | 'call'>,
+  load: Pick<LoadFields, 'brokerLoadNumber' | 'brokerName' | 'carrierName' | 'truckLabel' | 'call'> & { routePlan?: SavedRoutePlan | null },
   people: {
     carrierPhone: string;
     carrierAfterHours: string;
@@ -124,14 +147,16 @@ export function buildDriverSheet(
       'Call dispatch right away if the address, time, weight, freight or instructions are different from this sheet.',
       'Drive only within your legal hours (HOS). If you cannot make the appointment legally, call dispatch: we will fix the plan.',
     ],
+    weather: sheetWeather(load.routePlan ?? null),
   };
 }
 
 /** Short fingerprint of the sheet, to tell if the driver has the latest version. */
 export function sheetFingerprint(sheet: DriverSheet): string {
   // The dispatcher's own phone is left out: changing it is not a load change.
-  const { dispatcher, ...rest } = sheet;
+  const { dispatcher, weather, ...rest } = sheet;
   void dispatcher;
+  void weather;
   const text = JSON.stringify(rest);
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -172,6 +197,13 @@ export function sheetToText(sheet: DriverSheet, version: number | null): string 
   lines.push('', `Freight: ${sheet.freight.commodity} · ${sheet.freight.weight} · pallets ${sheet.freight.pallets} · pieces ${sheet.freight.pieces} · ${sheet.freight.equipment}`);
   if (sheet.rules.length) lines.push('', 'SPECIAL RULES:', ...sheet.rules.map((r) => `- ${r}`));
   if (sheet.tracking.length) lines.push('', 'TRACKING:', ...sheet.tracking.map((r) => `- ${r}`));
-  lines.push('', 'REMEMBER:', ...sheet.reminders.map((r) => `- ${r}`));
+  if (sheet.weather) {
+    const w = sheet.weather;
+    lines.push('', `ROUTE AND WEATHER (checked ${new Date(w.checkedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}):`, `Route checked: ${w.route}`);
+    lines.push(...(w.warnings.length ? w.warnings.map((x) => `- ${x}`) : ['- No weather warnings on the route at the time of the check.']));
+    lines.push(...w.advice.map((x) => `- ${x}`));
+    lines.push('- Weather can change. A forecast does not mean the road is open or safe: check the state 511 / DOT site and drive to conditions.');
+  }
+  lines.push('', 'REMEMBER:', ...sheet.reminders.map((r) => `- ${r}`), '- If the weather or road is dangerous, stop in a safe place and call dispatch. No appointment is worth an accident.');
   return lines.join('\n');
 }

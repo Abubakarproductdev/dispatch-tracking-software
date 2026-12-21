@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Trash2, Upload } from 'lucide-react';
+import { Download, Eye, ExternalLink, Trash2, Upload } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
 import { fetchRecords, saveChanges } from '@/lib/api';
@@ -35,6 +35,7 @@ export function DocumentsPanel({
 }) {
   const [docs, setDocs] = useState<DocumentRecord[] | null>(null);
   const [type, setType] = useState<DocType>(presetType ?? DOC_TYPES_FOR[ownerType][0]);
+  const [preview, setPreview] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [busy, setBusy] = useState(false);
@@ -150,12 +151,30 @@ export function DocumentsPanel({
                     </option>
                   ))}
                 </select>
+                {(d.mimeType === 'application/pdf' || (d.mimeType.startsWith('image/') && d.mimeType !== 'image/heic')) && (
+                  <button type="button" aria-expanded={preview === d.id} onClick={() => setPreview(preview === d.id ? null : d.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">
+                    <Eye className="h-3.5 w-3.5" aria-hidden /> {preview === d.id ? 'Hide' : 'Preview'}
+                  </button>
+                )}
                 <a href={`/api/files/${d.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open
+                </a>
+                <a href={`/api/files/${d.id}?download=1`} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">
+                  <Download className="h-3.5 w-3.5" aria-hidden /> Download
                 </a>
                 <button type="button" disabled={busy} onClick={() => void remove(d)} aria-label={`Delete ${d.fileName}`} className="text-slate-400 hover:text-red-600">
                   <Trash2 className="h-4 w-4" aria-hidden />
                 </button>
+                {preview === d.id && (
+                  <div className="w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
+                    {d.mimeType === 'application/pdf' ? (
+                      <iframe src={`/api/files/${d.id}`} title={`Preview of ${d.fileName}`} className="h-[480px] w-full" />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={`/api/files/${d.id}`} alt={`${DOC_TYPE_LABELS[d.type]}: ${d.fileName}`} className="mx-auto max-h-[480px] object-contain" />
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>

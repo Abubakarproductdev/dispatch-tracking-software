@@ -30,3 +30,23 @@ body {
     color: #000000 !important;
   }
 }
+
+/* Small teaching and weather animations. All of them stop for people who ask for less motion. */
+@keyframes wx-fall { from { transform: translateY(-3px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(6px); opacity: 0; } }
+@keyframes wx-spin { to { transform: rotate(360deg); } }
+@keyframes wx-drift { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(2px); } }
+@keyframes wx-flash { 0%, 80%, 100% { opacity: 1; } 85%, 95% { opacity: 0.2; } }
+@keyframes guide-drive { from { transform: translateX(0); } to { transform: translateX(var(--guide-distance, 200px)); } }
+@keyframes guide-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: 0.6; } }
+@keyframes guide-draw { from { stroke-dashoffset: var(--guide-length, 300); } to { stroke-dashoffset: 0; } }
+.wx-fall { animation: wx-fall 1.4s linear infinite; }
+.wx-spin { animation: wx-spin 12s linear infinite; transform-box: fill-box; transform-origin: center; }
+.wx-drift { animation: wx-drift 3s ease-in-out infinite; }
+.wx-flash { animation: wx-flash 3s ease-in-out infinite; }
+.guide-drive { animation: guide-drive 6s ease-in-out infinite alternate; }
+.guide-pulse { animation: guide-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.guide-draw { stroke-dasharray: var(--guide-length, 300); animation: guide-draw 2.4s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .wx-fall, .wx-spin, .wx-drift, .wx-flash, .guide-drive, .guide-pulse { animation: none; }
+  .guide-draw { animation: none; stroke-dashoffset: 0; }
+}
