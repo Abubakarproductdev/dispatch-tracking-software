@@ -38,10 +38,9 @@ import {
   saveThemePreference,
   saveTruckProfiles,
 } from '@/lib/storage';
-import { zoneForState } from '@/lib/calls/brokerFields';
 import { withCarrierDefaults } from '@/lib/carrierReadiness';
 import { BrokerCall } from './calls/BrokerCall';
-import { RouteMapPanel } from './route/RouteMapPanel';
+import { RouteWeatherPanel } from './weather/RouteWeatherPanel';
 import { HeaderBar } from './HeaderBar';
 import { TruckSelectorStrip } from './TruckSelectorStrip';
 import { SectionBrokerLoad } from './sections/SectionBrokerLoad';
@@ -104,7 +103,13 @@ function applyTruckToDraft(
   };
 }
 
-export function LoadCallDeskApp() {
+export function LoadCallDeskApp({
+  onBackToDesk,
+  onSavedToOperations,
+}: {
+  onBackToDesk?: () => void;
+  onSavedToOperations?: (loadId: string) => void;
+} = {}) {
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -119,10 +124,22 @@ export function LoadCallDeskApp() {
     );
   }
 
-  return <LoadCallDeskClient />;
+  return (
+    <LoadCallDeskClient
+      onBackToDesk={onBackToDesk}
+      onSavedToOperations={onSavedToOperations}
+    />
+  );
 }
 
-function LoadCallDeskClient() {
+function LoadCallDeskClient({
+  onBackToDesk,
+  onSavedToOperations,
+}: {
+  onBackToDesk?: () => void;
+  onSavedToOperations?: (loadId: string) => void;
+}) {
+  const [savingToOps, setSavingToOps] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     loadThemePreference()
   );
@@ -391,6 +408,33 @@ function LoadCallDeskClient() {
     window.print();
   };
 
+  const handleSaveToOperations = async () => {
+    setSavingToOps(true);
+    try {
+      const res = await fetch('/api/loads/from-module1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ draft, activeTruck }),
+      });
+      const json = (await res.json()) as {
+        load?: { id: string; internalLoadNumber: string };
+        error?: string;
+      };
+      if (!res.ok || !json.load) {
+        showToast(json.error || 'Sign in to Dispatch Desk first to save to Load Operations.');
+        return;
+      }
+      showToast(`Saved ${json.load.internalLoadNumber} to Load Operations!`);
+      if (onSavedToOperations) {
+        onSavedToOperations(json.load.id);
+      }
+    } catch {
+      showToast('Failed to save to Load Operations.');
+    } finally {
+      setSavingToOps(false);
+    }
+  };
+
   return (
     <div className={view === 'script' ? 'flex flex-1 flex-col' : 'flex min-h-screen flex-1 flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100'}>
       {view === 'details' && <HeaderBar
@@ -453,22 +497,12 @@ function LoadCallDeskClient() {
         {/* Stays in place once opened, so results are not lost when switching views. */}
         {routeOpened && (
           <div hidden={view !== 'route'}>
-          <RouteMapPanel
+          <RouteWeatherPanel
             key={`${draft.id}-${activeTruck?.id}`}
             stops={draft.stops}
-            onStopChange={(id, patch) => updateDraft((prev) => ({ ...prev, stops: prev.stops.map((s) => (s.id === id ? { ...s, ...patch, ...(patch.state && zoneForState(patch.state) ? { timeZone: zoneForState(patch.state)! } : {}) } : s)) }))}
-            truckId={trucksFromDispatchDesk ? (activeTruck?.id ?? null) : null}
-            truckLabel={activeTruck?.truckLabel ?? ''}
             truckLocation={draft.miles.currentTruckLocation}
-            freightLbs={draft.freight.totalWeightLbs}
-            typedMiles={draft.miles.loadedMiles}
-            hazmat={draft.loadBasics.hazmat === 'yes'}
-            onMiles={({ loaded, deadhead }) =>
-              updateDraft((prev) => ({
-                ...prev,
-                miles: { ...prev.miles, loadedMiles: loaded, deadheadToPickup: deadhead ?? prev.miles.deadheadToPickup, mileageSource: 'Route map', mileageCheckedAt: new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) },
-              }))
-            }
+            typedLoadedMiles={draft.miles.loadedMiles}
+            deadheadMiles={draft.miles.deadheadToPickup}
           />
           </div>
         )}

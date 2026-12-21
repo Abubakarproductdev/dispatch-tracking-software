@@ -21,14 +21,19 @@ import { loadDispatcherName, saveDispatcherName } from '@/lib/storage';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
 import type { Driver, Truck } from '@/types/fleet';
-import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus } from '@/types/loadRecord';
+import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus, TrackingUpdate } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
 import { CarrierOkCard, RcCheckCard } from './BookingCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
 import { BolCheckForm, TrackingCard } from './TrackingCard';
-import { TRACKING_STATUSES, emptyTracking } from '@/lib/tracking';
+import { TRACKING_STATUSES, addUpdate, currentStopIndex, emptyTracking } from '@/lib/tracking';
+import { MARK_PREFIX, buildProgress, progressReminders } from '@/lib/progress';
+import { ProgressPanel } from './ProgressPanel';
+import { ClosingPanel, emptyClosing } from './ClosingPanel';
+import { closingChecklist } from '@/lib/closing';
 import { LoadProblemsCard } from './LoadProblemsCard';
 import { DOC_STATUS_TONE, DocumentsPanel } from '@/components/documents/DocumentsPanel';
+import { DocumentGuide } from '@/components/documents/DocumentGuide';
 import { DOC_STATUS_LABELS, docState } from '@/lib/documents';
 import type { DocumentRecord } from '@/types/document';
 import type { Invoice } from '@/types/invoice';
@@ -41,7 +46,9 @@ import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard } from './LoadSidePanel';
 import { DoNow, LoadGuide, type TaskActions } from './LoadSteps';
 import { HoursCard, PacketCard } from './StepCards';
-import { RouteMapPanel } from '@/components/route/RouteMapPanel';
+import { BookingCheckCard } from './BookingCheckCard';
+import { bookingCheckBlockers, buildBookingCheck } from '@/lib/bookingCheck';
+import { RouteWeatherPanel } from '@/components/weather/RouteWeatherPanel';
 import { SegmentedControl } from '@/components/ui/Controls';
 import { useNow } from '@/components/ui/useNow';
 import { WORKFLOW, getWorkflow, stepOfStage, type Tool } from '@/lib/loadWorkflow';
@@ -49,9 +56,12 @@ import { updateCarrierSetup } from '@/lib/brokers';
 import { todayLocal } from '@/lib/carrierReadiness';
 import type { PacketStatus } from '@/types/broker';
 
-type Tab = 'steps' | 'details' | 'documents' | 'messages' | 'route';
+type Tab = 'steps' | 'check' | 'progress' | 'closing' | 'details' | 'documents' | 'messages' | 'route';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'steps', label: 'Steps' },
+  { id: 'check', label: 'Booking check' },
+  { id: 'progress', label: 'Progress and messages' },
+  { id: 'closing', label: 'Closing' },
   { id: 'messages', label: 'Calls and messages' },
   { id: 'documents', label: 'Documents' },
   { id: 'route', label: 'Route and weather' },
@@ -196,6 +206,21 @@ export function LoadDetail({ id }: { id: string }) {
     () => (load ? sheetForLoad(load, carrierRecord, drivers.find((d) => d.id === load.driverId), yourName, dispatcherPhone) : null),
     [load, carrierRecord, drivers, yourName, dispatcherPhone]
   );
+  const checkItems = useMemo(
+    () =>
+      load && now
+        ? buildBookingCheck({
+            load,
+            carrier: carrierRecord ? withCarrierDefaults(carrierRecord) : null,
+            broker: broker ? withBrokerDefaults(broker) : null,
+            truck: trucks.find((t) => t.id === load.truckId) ?? null,
+            driver: drivers.find((d) => d.id === load.driverId) ?? null,
+            today: todayLocal(),
+            now,
+          })
+        : [],
+    [load, carrierRecord, broker, trucks, drivers, now]
+  );
   const ctx = useMemo(() => {
     if (!load || !sheet) return null;
     const st = sheetState(load, sheet);
@@ -209,8 +234,9 @@ export function LoadDetail({ id }: { id: string }) {
       docs: documents,
       invoice: invoiceForLoad ? { state: invoiceState(invoiceForLoad), dueDate: invoiceForLoad.dueDate } : null,
       freightProblemResolved: problems.some((p) => p.type === 'weight_differs' && p.status === 'closed'),
+      bookingCheck: bookingCheckBlockers(checkItems),
     };
-  }, [load, sheet, broker, carrierReady, allLoads, problems, documents, invoiceForLoad]);
+  }, [load, sheet, broker, carrierReady, allLoads, problems, documents, invoiceForLoad, checkItems]);
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const flow = useMemo(
     () => (ctx && now ? getWorkflow({ ...ctx, now, driverName: drivers.find((d) => d.id === ctx.load.driverId)?.name }) : null),
@@ -452,6 +478,20 @@ export function LoadDetail({ id }: { id: string }) {
     if (moved.stage !== load.stage) void save({ stage: moved.stage }, `${reason}. Stage moved to “${stageLabel(moved.stage)}”`);
   };
 
+  /** A tracking update typed by the dispatcher from the Progress tab (no live GPS). */
+  const quickTrack = (status: TrackingStatus, location: string, eta: string) => {
+    const def = TRACKING_STATUSES.find((t) => t.id === status);
+    const at = new Date().toISOString();
+    const update: TrackingUpdate = {
+      id: crypto.randomUUID(), at, recordedAt: at, by: name, status,
+      stopIndex: def?.stopType ? currentStopIndex(c, load.tracking, def.stopType) : null,
+      source: 'dispatcher', location: location.trim(), eta: eta.trim(), note: '', brokerUpdated: false,
+    };
+    saveTracking(addUpdate(load.tracking, update), `Tracking: ${def?.label ?? 'Check call'}${location.trim() ? ` at ${location.trim()}` : ''}${eta.trim() ? `, ETA ${eta.trim()}` : ''}`, status === 'check_call' ? undefined : status);
+  };
+  const progressSteps = buildProgress(load, documents);
+  const reminders = progressReminders(load, progressSteps, new Date(now));
+
   const workStage = isExceptionStage(load.stage) ? load.stageBeforeException ?? 'found' : load.stage;
 
   /** The form that belongs to a task, shown right inside it. */
@@ -609,9 +649,69 @@ export function LoadDetail({ id }: { id: string }) {
             <aside className="flex flex-col gap-4">
               <ContactsCard load={load} />
               <LoadProblemsCard loadId={load.id} problems={problems} />
+              <Link
+                href={`/problems/solver?load=${encodeURIComponent(load.id)}&loadNumber=${encodeURIComponent(load.brokerLoadNumber)}`}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+              >
+                Something went wrong? Open the problem solver
+              </Link>
             </aside>
           </div>
         </>
+      )}
+
+      {tab === 'check' && (
+        <BookingCheckCard
+          items={checkItems}
+          yourName={yourName}
+          busy={busy}
+          onTick={(checkId, mark) => {
+            const checks = { ...load.checks };
+            if (mark) checks[checkId] = mark;
+            else delete checks[checkId];
+            void save({ checks }, mark ? `Booking check ticked: ${checkId}` : `Booking check un-ticked: ${checkId}`);
+          }}
+          onOverride={(itemId, o) => {
+            const bookingOverrides = { ...load.bookingOverrides };
+            if (o) bookingOverrides[itemId] = o;
+            else delete bookingOverrides[itemId];
+            void save({ bookingOverrides }, o ? `Booking exception for “${itemId}” allowed by ${o.authorizedBy}: ${o.reason}` : `Booking exception for “${itemId}” removed`);
+          }}
+        />
+      )}
+
+      {tab === 'progress' && (
+        <ProgressPanel
+          load={load}
+          steps={progressSteps}
+          reminders={reminders}
+          sheet={sheet}
+          busy={busy}
+          canWrite={Boolean(name)}
+          onTrack={quickTrack}
+          onMark={(stepId, done) => {
+            const checks = { ...load.checks };
+            const key = `${MARK_PREFIX}${stepId}`;
+            if (done) checks[key] = { by: name, at: new Date().toISOString() };
+            else delete checks[key];
+            void save({ checks }, done ? `Progress: ${stepId.replace(/_/g, ' ')}` : `Progress undone: ${stepId.replace(/_/g, ' ')}`);
+          }}
+        />
+      )}
+
+      {tab === 'closing' && (
+        <div className="max-w-3xl">
+          <ClosingPanel
+            key={load.closing?.closedAt ?? 'open'}
+            closing={load.closing}
+            items={(draft) => closingChecklist(load, documents, draft, blockingProblems(problems))}
+            suggestedTerms={broker?.paymentTermsDays ? `Net ${broker.paymentTermsDays}` : ''}
+            yourName={yourName}
+            busy={busy}
+            onClose={(closing) => void saveOnly({ closing }, closing.exception ? `Load closed with an exception allowed by ${closing.exception.authorizedBy}: ${closing.exception.reason}` : 'Load closed: all papers on file')}
+            onReopen={() => void saveOnly({ closing: { ...(load.closing ?? emptyClosing()), closedAt: null, closedBy: '' } }, 'Load closing reopened')}
+          />
+        </div>
       )}
 
       {tab === 'messages' && (
@@ -711,26 +811,24 @@ export function LoadDetail({ id }: { id: string }) {
             </ul>
           </SectionCard>
           <DocumentsPanel ownerType="load" ownerId={load.id} yourName={yourName} title="Load files" onChange={setDocuments} />
-
+          <div className="lg:col-span-2">
+            <DocumentGuide load={load} docs={documents} />
+          </div>
         </div>
       )}
 
       {/* Stays in place once opened, so the results are not lost when switching. */}
       {routeOpened && (
         <div hidden={tab !== 'route'}>
-          <RouteMapPanel
+          <RouteWeatherPanel
             key={`${load.id}-${load.truckId}`}
             stops={c.stops}
-            truckId={load.truckId}
-            truckLabel={load.truckLabel}
             truckLocation={c.miles.currentTruckLocation}
-            freightLbs={c.freight.totalWeightLbs}
-            typedMiles={c.miles.loadedMiles}
-            hazmat={c.loadBasics.hazmat === 'yes'}
-            reportedHours={load.hos && { driveHoursLeft: load.hos.driveHoursLeft, dutyHoursLeft: load.hos.dutyHoursLeft, cycleHoursLeft: load.hos.cycleHoursLeft, updatedAt: load.hos.at }}
-            onMiles={({ loaded, deadhead }) =>
-              void save({ call: { ...c, miles: { ...c.miles, loadedMiles: loaded, deadheadToPickup: deadhead ?? c.miles.deadheadToPickup, mileageSource: 'Route map', mileageCheckedAt: new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) } } }, 'Miles taken from the route map')
-            }
+            typedLoadedMiles={c.miles.loadedMiles}
+            deadheadMiles={c.miles.deadheadToPickup}
+            reportedHours={load.hos && { drive: load.hos.driveHoursLeft, duty: load.hos.dutyHoursLeft, cycle: load.hos.cycleHoursLeft }}
+            saved={load.routePlan}
+            onSave={async (routePlan) => void (await save({ routePlan }, 'Route weather checked'))}
           />
         </div>
       )}

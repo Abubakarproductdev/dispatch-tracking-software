@@ -24,6 +24,10 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
   bol: 'Bill of lading (BOL)',
   pod: 'Proof of delivery (POD)',
   lumper_receipt: 'Lumper receipt',
+  scale_ticket: 'Scale ticket',
+  detention_evidence: 'Detention evidence (in/out times)',
+  layover_tonu_evidence: 'Layover / TONU evidence',
+  temperature_record: 'Temperature record (reefer download)',
   invoice: 'Invoice',
   photo: 'Photo / evidence',
   other: 'Other',
@@ -35,7 +39,7 @@ export const DOC_TYPES_FOR: Record<DocOwnerType, DocType[]> = {
   broker: ['carrier_packet', 'other'],
   driver: ['drivers_license', 'permit', 'other'],
   truck: ['permit', 'photo', 'other'],
-  load: ['rate_confirmation', 'rate_confirmation_signed', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'invoice', 'photo', 'other'],
+  load: ['rate_confirmation', 'rate_confirmation_signed', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'scale_ticket', 'detention_evidence', 'layover_tonu_evidence', 'temperature_record', 'invoice', 'photo', 'other'],
 };
 
 export const DOC_STATUS_LABELS: Record<DocumentStatus, string> = {

@@ -27,6 +27,10 @@ export type DocType =
   | 'bol'
   | 'pod'
   | 'lumper_receipt'
+  | 'scale_ticket'
+  | 'detention_evidence'
+  | 'layover_tonu_evidence'
+  | 'temperature_record'
   | 'invoice'
   // Any
   | 'photo'

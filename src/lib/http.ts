@@ -1,5 +1,5 @@
 /** Small helpers shared by the API routes in src/app/api. */
-import { InvalidRecordError, RecordNotFoundError, isCollectionName, type CollectionName } from '@/lib/db';
+import { COLLECTIONS, InvalidRecordError, RecordNotFoundError, isCollectionName, type CollectionName } from '@/lib/db';
 
 export function errorResponse(status: number, message: string): Response {
   return Response.json({ error: message }, { status });
@@ -13,7 +13,7 @@ export function parseCollection(
   return {
     error: errorResponse(
       404,
-      `"${name}" is not a record type. Use one of: carriers, drivers, trucks, brokers, loads, problems, invoices, documents, calls.`
+      `"${name}" is not a record type. Use one of: ${COLLECTIONS.join(', ')}.`
     ),
   };
 }

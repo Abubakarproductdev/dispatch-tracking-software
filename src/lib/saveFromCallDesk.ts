@@ -76,7 +76,7 @@ export async function saveLoadFromCallDesk(draft: LoadDraft, source = 'Call Desk
     // driver, carrier OK, RC check, and a truck picked there) is kept. If the call changed a
     // key term, the carrier OK and RC check stop counting until they are done again.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { stage, checks, timeline, stageBeforeException, driverId, carrierApproval, rcCheck, driverSheet, tracking, tasks, hos, ...fromCall } = fields;
+    const { stage, checks, timeline, stageBeforeException, driverId, carrierApproval, rcCheck, driverSheet, tracking, tasks, hos, routePlan, bookingOverrides, closing, ...fromCall } = fields;
     const keepAssignment = Boolean(existing.truckId);
     const update = keepAssignment
       ? { ...fromCall, truckId: existing.truckId, truckLabel: existing.truckLabel, carrierId: existing.carrierId, carrierName: existing.carrierName }

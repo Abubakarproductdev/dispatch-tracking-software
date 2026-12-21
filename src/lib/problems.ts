@@ -25,6 +25,63 @@ const notify = 'Tell the carrier (owner) right away';
 const writtenOk = 'Get the broker’s approval IN WRITING (email / message / revised RC) and paste it below';
 
 export const PROBLEM_TEMPLATES: ProblemTemplate[] = [
+  {
+    type: 'dangerous_weather',
+    group: 'On the road',
+    label: 'Dangerous weather on the route',
+    severity: 'critical',
+    safety: 'The driver decides when it is unsafe. Never push a driver to keep going in snow, ice, high wind or low visibility.',
+    steps: [
+      'Tell the driver to stop in a safe, legal place (truck stop, rest area) if conditions are dangerous',
+      'Check the state 511 / DOT site for chain laws and closures (weather data does not show road closures)',
+      'Tell the broker right away, with a new ETA',
+      'Write down where the truck stopped and when it can safely move',
+    ],
+    brokerMessage: 'Hi, about load {load}: the driver has stopped safely near ___ because of ___ (snow / ice / wind). We will move as soon as it is safe and legal. New ETA: ___. I will update you at ___.',
+    blocksLoad: false,
+  },
+  {
+    type: 'road_closure',
+    group: 'On the road',
+    label: 'Road closed (driver reports it)',
+    severity: 'action',
+    steps: [
+      'Ask the driver exactly where and which road is closed, and if police gave a detour',
+      'Check the state 511 / DOT site for the closure and truck-legal detours',
+      'Plan a truck-legal detour with the driver: low bridges, weight limits and no-truck roads',
+      'Check the driver still has legal hours for the longer route',
+      'Tell the broker the new ETA',
+    ],
+    brokerMessage: 'Hi, about load {load}: the driver reports ___ is closed near ___. We are taking a detour; new ETA is ___. Will update at ___.',
+  },
+  {
+    type: 'load_not_ready',
+    group: 'At shipper / receiver',
+    label: 'Load not ready at pickup',
+    severity: 'action',
+    steps: [
+      'Driver writes down the check-in time and asks the shipper when it will be ready',
+      'Tell the broker at once, with the shipper’s answer',
+      'Start the detention clock: free time counts from the appointment time',
+      'If it will not be ready today, ask about layover or TONU in writing',
+    ],
+    brokerMessage: 'Hi, about load {load}: the driver checked in at ___ for the ___ appointment, and the shipper says the load is not ready until ___. Please confirm detention after free time, and layover if it rolls to tomorrow, in writing.',
+    money: 'detention',
+  },
+  {
+    type: 'trailer_mismatch',
+    group: 'Booking',
+    label: 'Trailer does not match the load',
+    severity: 'critical',
+    steps: [
+      'Stop: do not load freight the trailer cannot carry legally or safely',
+      'Find out exactly what does not match: type, length, temperature, equipment (straps, load bars, tarps)',
+      'Tell the broker right away and ask if the load can still go, in writing',
+      'If not, find a matching truck or cancel the load with the broker in writing',
+    ],
+    brokerMessage: 'Hi, about load {load}: our trailer is ___ but the load needs ___. Can it still go as is? Please confirm in writing, or we will need to release the load.',
+    blocksLoad: true,
+  },
   // ---------------- At shipper / receiver ----------------
   {
     type: 'lumper',

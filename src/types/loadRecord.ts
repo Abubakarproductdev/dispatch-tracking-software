@@ -1,5 +1,6 @@
 import type { DbRecord } from '@/lib/db';
 import type { LoadDraft } from '@/types/load';
+import type { SavedRoutePlan } from '@/types/weather';
 
 /** The 12 normal stages of a load, plus the ways a load can stop early or get stuck. */
 export type LoadStage =
@@ -198,6 +199,27 @@ export interface TrackingLog {
   checkCallHours: number;
 }
 
+/** A booking check the dispatcher chose to go past, with the reason and who allowed it. */
+export interface CheckOverride {
+  reason: string;
+  /** The person who allowed it, e.g. the carrier owner or the dispatch manager. */
+  authorizedBy: string;
+  by: string;
+  at: string;
+}
+
+/** Closing the load: the exception (when papers are missing) and who closed it. */
+export interface LoadClosing {
+  /** Where the truck is empty after delivery. */
+  emptyLocation: string;
+  /** Payment terms written down at closing, e.g. "Quick pay 2%, 2 days" or "Net 30". */
+  paymentTerms: string;
+  /** Allowed exception when a required paper is missing. */
+  exception: CheckOverride | null;
+  closedAt: string | null;
+  closedBy: string;
+}
+
 export interface LoadFields {
   stage: LoadStage;
   /** The broker's own load / reference number. */
@@ -226,6 +248,11 @@ export interface LoadFields {
   /** The dispatcher's marks on the workflow tasks, by task id. */
   tasks: Record<string, TaskMark>;
   hos: HosReport | null;
+  /** The last route weather check. */
+  routePlan: SavedRoutePlan | null;
+  /** Booking checks passed by an allowed exception, by check id. */
+  bookingOverrides: Record<string, CheckOverride>;
+  closing: LoadClosing | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

@@ -10,6 +10,7 @@ export type ProblemType =
   | 'tonu'
   | 'facility_closed'
   | 'long_loading'
+  | 'load_not_ready'
   // On the road
   | 'breakdown'
   | 'accident'
@@ -21,6 +22,9 @@ export type ProblemType =
   | 'weight_differs'
   | 'hos'
   | 'driver_unreachable'
+  | 'dangerous_weather'
+  | 'road_closure'
+  | 'trailer_mismatch'
   // Booking
   | 'driver_cancels'
   | 'broker_cancels'

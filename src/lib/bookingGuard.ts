@@ -13,6 +13,10 @@ import type { Carrier } from '@/types/carrier';
 import type { LoadRecord } from '@/types/loadRecord';
 import type { Problem } from '@/types/problem';
 import { blockingProblems } from '@/lib/problems';
+import { bookingCheckBlockers, buildBookingCheck } from '@/lib/bookingCheck';
+import type { Driver, Truck } from '@/types/fleet';
+import type { DocumentRecord } from '@/types/document';
+import { closingBlockers, closingChecklist } from '@/lib/closing';
 import { invoiceState } from '@/lib/invoices';
 import type { Invoice } from '@/types/invoice';
 
@@ -28,7 +32,7 @@ export async function checkLoadUpdate(
 
   // Task ticks, notes and calls can still be written down after payment (for example billing your
   // own dispatch fee). They change nothing about the load itself.
-  const onlyNotes = Object.keys(fields).length > 0 && Object.keys(fields).every((k) => k === 'tasks' || k === 'timeline');
+  const onlyNotes = Object.keys(fields).length > 0 && Object.keys(fields).every((k) => k === 'tasks' || k === 'timeline' || (k === 'closing' && !current.closing?.closedAt));
 
   // A paid load is closed: no silent edits. The only other allowed change is reopening it, with a reason.
   if (current.stage === 'paid' && !onlyNotes) {
@@ -59,6 +63,15 @@ export async function checkLoadUpdate(
     if (next.stage === 'paid' && state !== 'paid') return { title: 'Cannot mark as paid', reasons: ['Record payment in full (with remittance proof) on the invoice first'] };
   }
 
+  // Closing: only with the required papers, or an exception with a reason and who allowed it.
+  const closingNow = (fields.closing as LoadRecord['closing'] | undefined)?.closedAt;
+  if (closingNow && !current.closing?.closedAt) {
+    const docs = (await listRecords('documents', { loadId: id })) as DocumentRecord[];
+    const open = blockingProblems((await listRecords('problems', { loadId: id })) as Problem[]);
+    const reasons = closingBlockers(closingChecklist(next, docs, next.closing!, open), next.closing!.exception);
+    if (reasons.length) return { title: 'Cannot close this load yet', reasons };
+  }
+
   const otherLoads = ((await listRecords('loads')) as LoadRecord[]).map((l) => withLoadDefaults(l));
 
   if (enteringBooked) {
@@ -71,6 +84,21 @@ export async function checkLoadUpdate(
       carrier: readiness ? { status: readiness.status, summary: readinessSummary(readiness) } : null,
       otherLoads,
     }).map((b) => b.text);
+    // The green / yellow / red booking checklist: critical checks must pass, or have an allowed exception.
+    const one = async <T,>(collection: 'trucks' | 'drivers', recordId: string | null) =>
+      recordId ? (((await listRecords(collection, { id: recordId })) as unknown as T[])[0] ?? null) : null;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const items = buildBookingCheck({
+      load: next,
+      carrier: carrierRecord ? withCarrierDefaults(carrierRecord) : null,
+      broker: brokerRecord ? withBrokerDefaults(brokerRecord) : null,
+      truck: await one<Truck>('trucks', next.truckId),
+      driver: await one<Driver>('drivers', next.driverId),
+      today,
+      now: now.getTime(),
+    });
+    reasons.push(...bookingCheckBlockers(items).map((b) => b.text));
     return reasons.length ? { title: 'Cannot book this load yet', reasons } : null;
   }
 

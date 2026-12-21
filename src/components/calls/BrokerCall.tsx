@@ -205,7 +205,7 @@ export function BrokerCall({
         if (node.panel === 'rate') return <RateCheck calc={calc} />;
         if (node.panel === 'recap') return <><Recap draft={draft} /><button type="button" onClick={() => onOpenView('details')} className={linkButton}>All details</button></>;
         if (node.panel === 'fmcsa') return <FmcsaLink />;
-        if (node.panel === 'miles') return <button type="button" onClick={() => onOpenView('route')} className={linkButton}>Open the route map</button>;
+        if (node.panel === 'miles') return <button type="button" onClick={() => onOpenView('route')} className={linkButton}>Open route weather</button>;
         return null;
       }}
       warning={blocking.length ? blocking.map((i) => i.message).join(' ') : undefined}
