@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, Fragment, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Mail, MessageSquarePlus, PhoneCall } from 'lucide-react';
+import { ArrowLeft, Building2, CalendarCheck, CalendarClock, CloudSun, DollarSign, FileText, Handshake, Info, LayoutGrid, LifeBuoy, Mail, MessageSquare, MessageSquarePlus, Package, Pencil, PhoneCall, Route, ShieldCheck, Truck as TruckIcon, UserRound, Weight, type LucideIcon } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
 import { fetchActivity, fetchRecord, fetchRecords, saveChanges, saveNewRecord } from '@/lib/api';
@@ -14,27 +14,26 @@ import { carrierDecisionFields, stageIndex as bookingStageIndex } from '@/lib/bo
 import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
 import { calculateLoadRate, formatCurrency, formatRatePerMile } from '@/lib/calculations';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
-import { routeSummary, stageLabel, withLoadDefaults } from '@/lib/loads';
-import { getLoadDocuments, getNextAction, isExceptionStage, stopTimeText } from '@/lib/loadStages';
+import { stageLabel, withLoadDefaults } from '@/lib/loads';
+import { getNextAction, isExceptionStage, stopTimeText } from '@/lib/loadStages';
 import { buildTimeline } from '@/lib/loadTimeline';
 import { loadDispatcherName, saveDispatcherName } from '@/lib/storage';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
 import type { Driver, Truck } from '@/types/fleet';
-import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus, TrackingUpdate } from '@/types/loadRecord';
+import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
 import { CarrierOkCard, RcCheckCard } from './BookingCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
-import { BolCheckForm, TrackingCard } from './TrackingCard';
-import { TRACKING_STATUSES, addUpdate, currentStopIndex, emptyTracking } from '@/lib/tracking';
-import { MARK_PREFIX, buildProgress, progressReminders } from '@/lib/progress';
-import { ProgressPanel } from './ProgressPanel';
+import { BolCheckForm } from './TrackingCard';
+import { TRACKING_STATUSES, emptyTracking } from '@/lib/tracking';
 import { ClosingPanel, emptyClosing } from './ClosingPanel';
 import { closingChecklist } from '@/lib/closing';
 import { LoadProblemsCard } from './LoadProblemsCard';
-import { DOC_STATUS_TONE, DocumentsPanel } from '@/components/documents/DocumentsPanel';
+import { DocumentsPanel } from '@/components/documents/DocumentsPanel';
 import { DocumentGuide } from '@/components/documents/DocumentGuide';
-import { DOC_STATUS_LABELS, docState } from '@/lib/documents';
+import { docState } from '@/lib/documents';
+import { loadDocsNeeded } from '@/lib/documentGuide';
 import type { DocumentRecord } from '@/types/document';
 import type { Invoice } from '@/types/invoice';
 import { InvoiceCard } from '@/components/invoices/InvoiceCard';
@@ -44,28 +43,29 @@ import type { Problem } from '@/types/problem';
 import { sheetState } from '@/lib/driverSheet';
 import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard } from './LoadSidePanel';
-import { DoNow, LoadGuide, type TaskActions } from './LoadSteps';
+import { Papers, StageBar, StepBoard, StepScreen, type TaskActions } from './StepBoard';
+import { DriverTexts, RoadLine, TrackDriver, UpdateBroker } from './TrackDriver';
+import { MAIN_MARK, getMainSteps, type MainStepId } from '@/lib/mainSteps';
+import { newsTask } from '@/lib/driverMessages';
 import { HoursCard, PacketCard } from './StepCards';
 import { BookingCheckCard } from './BookingCheckCard';
 import { bookingCheckBlockers, buildBookingCheck } from '@/lib/bookingCheck';
 import { RouteWeatherPanel } from '@/components/weather/RouteWeatherPanel';
 import { SegmentedControl } from '@/components/ui/Controls';
 import { useNow } from '@/components/ui/useNow';
-import { WORKFLOW, getWorkflow, stepOfStage, type Tool } from '@/lib/loadWorkflow';
+import { WORKFLOW, emptyTaskMark, getWorkflow, stepOfStage, type Tool } from '@/lib/loadWorkflow';
 import { updateCarrierSetup } from '@/lib/brokers';
 import { todayLocal } from '@/lib/carrierReadiness';
 import type { PacketStatus } from '@/types/broker';
 
-type Tab = 'steps' | 'check' | 'progress' | 'closing' | 'details' | 'documents' | 'messages' | 'route';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'steps', label: 'Steps' },
-  { id: 'check', label: 'Booking check' },
-  { id: 'progress', label: 'Progress and messages' },
-  { id: 'closing', label: 'Closing' },
-  { id: 'messages', label: 'Calls and messages' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'route', label: 'Route and weather' },
-  { id: 'details', label: 'Load details' },
+type Tab = 'steps' | 'check' | 'details' | 'documents' | 'messages' | 'route';
+const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: 'steps', label: 'Steps', icon: LayoutGrid },
+  { id: 'check', label: 'Booking check', icon: ShieldCheck },
+  { id: 'documents', label: 'Documents', icon: FileText },
+  { id: 'messages', label: 'Calls', icon: MessageSquare },
+  { id: 'route', label: 'Route', icon: CloudSun },
+  { id: 'details', label: 'Details', icon: Info },
 ];
 type Talk = NonNullable<TimelineNote['with']>;
 
@@ -98,6 +98,40 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/** The load in six pictures. A dashed tile is still unknown. */
+function LoadFacts({ load }: { load: LoadRecord }) {
+  const { freight, rate, miles, stops, loadBasics } = load.call;
+  const pickup = stops.find((s) => s.type === 'pickup');
+  const drop = [...stops].reverse().find((s) => s.type === 'delivery');
+  const facts: [LucideIcon, string, string][] = [
+    [DollarSign, 'Rate', rate.brokerBaseRate === null ? '' : formatCurrency(rate.brokerBaseRate)],
+    [Route, 'Miles', miles.loadedMiles === null ? '' : miles.loadedMiles.toLocaleString('en-US')],
+    [Weight, 'Weight', freight.totalWeightLbs === null ? '' : `${freight.totalWeightLbs.toLocaleString('en-US')} lb`],
+    [Package, 'Freight', freight.commodity.trim()],
+    [CalendarClock, 'Pickup', [pickup?.date, pickup?.startTime].filter(Boolean).join(' ')],
+    [CalendarCheck, 'Delivery', [drop?.date, drop?.startTime].filter(Boolean).join(' ')],
+    [TruckIcon, 'Trailer', loadBasics.equipmentRequired ? (EQUIPMENT_LABELS[loadBasics.equipmentRequired] ?? '') : ''],
+  ];
+  return (
+    <section aria-label="Load facts" className="flex flex-col gap-3">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {facts.map(([Icon, label, value]) => {
+          const known = value && value !== 'Unknown';
+          return (
+            <li key={label} className={`flex flex-col gap-1 rounded-xl border-2 p-3 ${known ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' : 'border-dashed border-slate-300 dark:border-slate-700'}`}>
+              <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400"><Icon className="h-4 w-4" aria-hidden="true" />{label}</span>
+              <span className={`break-words font-bold ${known ? '' : 'text-slate-400 dark:text-slate-500'}`}>{known ? value : 'Unknown'}</span>
+            </li>
+          );
+        })}
+        <li>
+          <Link href={`/loads/${load.id}/edit`} className="flex h-full min-h-[64px] items-center justify-center gap-2 rounded-xl bg-blue-600 p-3 font-semibold text-white hover:bg-blue-700"><Pencil className="h-4 w-4" aria-hidden="true" /> Edit load</Link>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
 export function LoadDetail({ id }: { id: string }) {
   const router = useRouter();
   const [load, setLoad] = useState<LoadRecord | null>(null);
@@ -123,9 +157,8 @@ export function LoadDetail({ id }: { id: string }) {
   const [talkFilter, setTalkFilter] = useState<'all' | 'broker' | 'driver' | 'carrier' | 'changes'>('all');
   const [tab, setTab] = useState<Tab>('steps');
   const [routeOpened, setRouteOpened] = useState(false);
-  /** null = follow the load's current step. */
-  const [pickedStep, setPickedStep] = useState<number | null>(null);
-  const [openTask, setOpenTask] = useState<string | null>(null);
+  /** null = the board with all steps. */
+  const [openStep, setOpenStep] = useState<MainStepId | null>(null);
   const now = useNow();
 
   useEffect(() => {
@@ -312,28 +345,24 @@ export function LoadDetail({ id }: { id: string }) {
     marketCheckedAt: c.rate.marketCheckedAt,
   });
   const accessorials = Object.values(c.accessorials).filter((a) => a.applies === 'yes');
-  const docs = getLoadDocuments(load);
   const driver = drivers.find((d) => d.id === load.driverId);
 
   const name = yourName.trim();
-  // 0 = every step is closed.
-  const openStep = (pickedStep ?? (load.stage === 'paid' ? 0 : flow.current)) || null;
-
   const openTab = (nextTab: Tab) => {
     setTab(nextTab);
     if (nextTab === 'route') setRouteOpened(true);
   };
-  /** Scrolls to a card or a task after it is on the page. */
-  const goTo = (elementId: string) =>
-    setTimeout(() => {
-      const el = document.getElementById(elementId);
-      el?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    }, 60);
-
-  const showTask = (t: { id: string; step: number }) => {
-    setPickedStep(t.step);
-    setOpenTask(t.id);
-    goTo(`task-${t.id}`);
+  const mainSteps = getMainSteps({ ...ctx, now, driverName: drivers.find((d) => d.id === load.driverId)?.name }, flow);
+  const shownStep = mainSteps.find((x) => x.id === openStep) ?? null;
+  const showStep = (step: MainStepId | null) => {
+    setOpenStep(step);
+    window.scrollTo({ top: 0 });
+  };
+  const markStep = (step: MainStepId, done: boolean) => {
+    const checks = { ...load.checks };
+    if (done) checks[`${MAIN_MARK}${step}`] = { by: name, at: new Date().toISOString() };
+    else delete checks[`${MAIN_MARK}${step}`];
+    void save({ checks }, `Step “${mainSteps.find((x) => x.id === step)?.title}” ${done ? 'marked done' : 'opened again'}`);
   };
 
   const openTool = (tool: Tool) => {
@@ -343,6 +372,7 @@ export function LoadDetail({ id }: { id: string }) {
     if (tool === 'problems') router.push(`/problems?new=1&load=${load.id}`);
   };
 
+  const sheetSent = load.driverSheet?.versions.at(-1);
   const actions: TaskActions = {
     busy,
     yourName,
@@ -408,7 +438,6 @@ export function LoadDetail({ id }: { id: string }) {
   /** The button under the current step: on to the first stage of the next step. */
   const rule = stepOfStage(load);
   const ahead = isExceptionStage(load.stage) || load.stage === 'paid' ? load : moveOn(load, WORKFLOW.find((x) => x.id === rule.id + 1)?.stages[0] ?? 'paid');
-  const aheadStep = stepOfStage(ahead);
   const moveLabel =
     // The truck is only "going to pickup" when the driver says so (Tracking).
     ahead.stage === load.stage || load.stage === 'driver_sheet_sent'
@@ -417,15 +446,8 @@ export function LoadDetail({ id }: { id: string }) {
         ? 'All checked: mark it as booked'
         : ahead.stage === 'paid'
           ? 'Close the load'
-          : aheadStep.id > flow.current
-            ? `Go to step ${aheadStep.id}: ${aheadStep.title}`
-            : 'Go on';
-  const doNow = flow.delayed[0] ?? flow.now[0] ?? (moveLabel ? null : flow.missing[0]) ?? null;
-  const finishStep = () => {
-    setPickedStep(null);
-    setOpenTask(null);
-    void saveOnly({ stage: ahead.stage }, `Step “${rule.title}” finished`).then(() => goTo(`step-${aheadStep.id}`));
-  };
+          : `Move to ${stageLabel(ahead.stage)}`;
+  const finishStep = () => void saveOnly({ stage: ahead.stage }, `Stage moved to “${stageLabel(ahead.stage)}”`);
 
   const changeStage = (to: LoadStage, reason: string) => {
     const leavingNormal = !isExceptionStage(load.stage) && isExceptionStage(to);
@@ -478,25 +500,10 @@ export function LoadDetail({ id }: { id: string }) {
     if (moved.stage !== load.stage) void save({ stage: moved.stage }, `${reason}. Stage moved to “${stageLabel(moved.stage)}”`);
   };
 
-  /** A tracking update typed by the dispatcher from the Progress tab (no live GPS). */
-  const quickTrack = (status: TrackingStatus, location: string, eta: string) => {
-    const def = TRACKING_STATUSES.find((t) => t.id === status);
-    const at = new Date().toISOString();
-    const update: TrackingUpdate = {
-      id: crypto.randomUUID(), at, recordedAt: at, by: name, status,
-      stopIndex: def?.stopType ? currentStopIndex(c, load.tracking, def.stopType) : null,
-      source: 'dispatcher', location: location.trim(), eta: eta.trim(), note: '', brokerUpdated: false,
-    };
-    saveTracking(addUpdate(load.tracking, update), `Tracking: ${def?.label ?? 'Check call'}${location.trim() ? ` at ${location.trim()}` : ''}${eta.trim() ? `, ETA ${eta.trim()}` : ''}`, status === 'check_call' ? undefined : status);
-  };
-  const progressSteps = buildProgress(load, documents);
-  const reminders = progressReminders(load, progressSteps, new Date(now));
-
   const workStage = isExceptionStage(load.stage) ? load.stageBeforeException ?? 'found' : load.stage;
 
   /** The form that belongs to a task, shown right inside it. */
   const renderTool = (tool: Tool): ReactNode => {
-    const wait = (n: number) => <p className="font-medium">First finish step {n}: {flow.steps[n - 1].title}.</p>;
     switch (tool) {
       case 'assign':
         return (
@@ -538,21 +545,38 @@ export function LoadDetail({ id }: { id: string }) {
         if (['cancelled', 'tonu', 'carrier_rejected'].includes(load.stage)) return null;
         return <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />;
       case 'sheet':
-        if (bookingStageIndex(workStage) < bookingStageIndex('booked')) return wait(3);
-        if (['invoiced', 'paid'].includes(load.stage)) return null;
         return <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />;
       case 'hours':
         return <HoursCard load={load} yourName={yourName} busy={busy} onSave={(hos) => void save({ hos }, 'Driver’s hours written down')} />;
       case 'tracking':
-        if (bookingStageIndex(workStage) < bookingStageIndex('driver_sheet_sent')) return wait(4);
-        if (bookingStageIndex(workStage) > bookingStageIndex('delivered')) return null;
-        return <TrackingCard load={load} yourName={yourName} busy={busy} onSave={saveTracking} />;
+        return <TrackDriver load={load} yourName={yourName} busy={busy} driver={driver ?? null} onSave={saveTracking} onTellBroker={() => showStep('broker')} />;
+      case 'broker_update':
+        return (
+          <UpdateBroker
+            load={load}
+            yourName={yourName}
+            busy={busy}
+            onTold={(tracking, news, text) => {
+              const at = new Date().toISOString();
+              const taskId = newsTask(news, load);
+              const task = flow.steps.flatMap((x) => x.tasks).find((t) => t.id === taskId);
+              void save(
+                {
+                  tracking,
+                  timeline: [...load.timeline, { id: crypto.randomUUID(), at, by: name, kind: 'message', with: 'broker', text, taskId }],
+                  ...(task?.check
+                    ? { checks: { ...load.checks, [task.check]: { by: name, at } } }
+                    : { tasks: { ...load.tasks, [taskId]: { ...(load.tasks[taskId] ?? emptyTaskMark()), status: 'completed' as const, doneAt: at, doneBy: name } } }),
+                },
+                `Broker told: ${text}`
+              );
+            }}
+          />
+        );
       case 'bol':
-        if (bookingStageIndex(workStage) < bookingStageIndex('going_to_pickup')) return wait(5);
         return <BolCheckForm key={load.tracking?.bol?.checkedAt ?? 'new'} load={load} log={load.tracking ?? emptyTracking()} yourName={yourName} busy={busy} onSave={saveTracking} />;
       case 'invoice':
         if (['cancelled', 'carrier_rejected'].includes(load.stage)) return null;
-        if (!invoiceForLoad && bookingStageIndex(workStage) < bookingStageIndex('delivered')) return wait(8);
         return (
           <InvoiceCard
             load={load}
@@ -565,6 +589,19 @@ export function LoadDetail({ id }: { id: string }) {
             loadDocs={documents}
             yourName={yourName}
             onSaved={invoiceSaved}
+          />
+        );
+      case 'closing':
+        return (
+          <ClosingPanel
+            key={load.closing?.closedAt ?? 'open'}
+            closing={load.closing}
+            items={(draft) => closingChecklist(load, documents, draft, blockingProblems(problems))}
+            suggestedTerms={broker?.paymentTermsDays ? `Net ${broker.paymentTermsDays}` : ''}
+            yourName={yourName}
+            busy={busy}
+            onClose={(closing) => void saveOnly({ closing }, closing.exception ? `Load closed with an exception allowed by ${closing.exception.authorizedBy}: ${closing.exception.reason}` : 'Load closed: all papers on file')}
+            onReopen={() => void saveOnly({ closing: { ...(load.closing ?? emptyClosing()), closedAt: null, closedBy: '' } }, 'Load closing reopened')}
           />
         );
       default:
@@ -585,29 +622,38 @@ export function LoadDetail({ id }: { id: string }) {
     <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {back}
-        <label className="flex items-center gap-2 text-sm">
-          <span className="font-semibold">Your name</span>
+        <label className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${name ? '' : 'border border-amber-400 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40'}`}>
+          <span className="font-semibold">{name ? 'Your name' : 'Type your name to start'}</span>
           <input
             value={yourName}
             onChange={(e) => {
               setTypedName(e.target.value);
               saveDispatcherName(e.target.value);
             }}
-            placeholder="Saved with each tick"
-            className="w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
           />
         </label>
       </div>
 
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">Load {load.brokerLoadNumber || '(no load # yet)'}</h1>
-          <StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill>
+      <header className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)] lg:items-end">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold">Load {load.brokerLoadNumber || '(no number yet)'}</h1>
+            <StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill>
+          </div>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {([
+              [Handshake, load.brokerName, 'No broker'],
+              [Building2, load.carrierName, 'No carrier'],
+              [TruckIcon, load.truckLabel, 'No truck'],
+              [UserRound, driver?.name, 'No driver'],
+              [DollarSign, c.rate.brokerBaseRate === null ? '' : c.rate.brokerBaseRate.toLocaleString('en-US'), 'No rate'],
+            ] as [LucideIcon, string | undefined, string][]).map(([Icon, value, none]) => (
+              <li key={none} className={`flex items-center gap-1.5 ${value ? 'font-medium' : 'text-slate-500 dark:text-slate-400'}`}><Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />{value || none}</li>
+            ))}
+          </ul>
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          {routeSummary(c)} · {load.brokerName || 'Broker unknown'} · {load.carrierName || 'carrier not linked'}
-          {load.truckLabel && ` · ${load.truckLabel}`} · {driver ? driver.name : 'no driver yet'}
-        </p>
+        <RoadLine load={load} compact />
       </header>
 
       {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{actionError}</p>}
@@ -622,42 +668,40 @@ export function LoadDetail({ id }: { id: string }) {
               onClick={() => openTab(t.id)}
               className={`min-h-[44px] border-b-2 px-3 text-sm font-semibold ${tab === t.id ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
             >
-              {t.label}
+              <span className="inline-flex items-center gap-2"><t.icon className="h-4 w-4" aria-hidden="true" />{t.label}</span>
             </button>
           ))}
         </div>
       </nav>
 
-      {tab === 'steps' && (
+      {tab === 'steps' && !shownStep && (
         <>
-          <DoNow next={next} stage={load.stage} task={doNow} onOpen={showTask} moveLabel={moveLabel} onMove={finishStep} busy={busy} />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
-            <LoadGuide
-              flow={flow}
-              stage={load.stage}
-              openStep={openStep}
-              onOpenStep={(n) => { setPickedStep(n ?? 0); setOpenTask(null); if (n) goTo(`step-${n}`); }}
-              openTask={openTask}
-              onOpenTask={setOpenTask}
-              moveLabel={moveLabel}
-              onMove={finishStep}
-              notes={load.timeline}
-              docs={documents}
-              actions={actions}
-              renderTool={renderTool}
-            />
-            <aside className="flex flex-col gap-4">
-              <ContactsCard load={load} />
-              <LoadProblemsCard loadId={load.id} problems={problems} />
-              <Link
-                href={`/problems/solver?load=${encodeURIComponent(load.id)}&loadNumber=${encodeURIComponent(load.brokerLoadNumber)}`}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
-              >
-                Something went wrong? Open the problem solver
-              </Link>
-            </aside>
+          <StageBar stage={load.stage} workStage={workStage} next={next} moveLabel={moveLabel} onMove={finishStep} busy={busy} />
+          <StepBoard steps={mainSteps} off={busy || !name} onOpen={showStep} onMarkStep={markStep} />
+          <div className="grid gap-4 md:grid-cols-2 md:items-start">
+            <LoadProblemsCard loadId={load.id} problems={problems} />
+            <Link
+              href={`/problems/solver?load=${encodeURIComponent(load.id)}&loadNumber=${encodeURIComponent(load.brokerLoadNumber)}`}
+              className="flex min-h-[60px] items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 font-semibold hover:border-blue-400 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <LifeBuoy className="h-6 w-6 text-red-600" aria-hidden="true" /> Something went wrong?
+            </Link>
           </div>
         </>
+      )}
+
+      {tab === 'steps' && shownStep && (
+        <StepScreen key={shownStep.id} steps={mainSteps} step={shownStep} off={busy || !name} notes={load.timeline} docs={documents} actions={actions} onOpen={showStep} onMarkStep={markStep}>
+          {shownStep.tools.map((t) => <Fragment key={t}>{renderTool(t)}</Fragment>)}
+          {shownStep.id === 'load' && <LoadFacts load={load} />}
+          {shownStep.id === 'load' && <ContactsCard load={load} />}
+          {shownStep.id === 'brief' && <DriverTexts load={load} sheet={sheet} />}
+          {shownStep.id === 'route' && (
+            <button type="button" onClick={() => openTab('route')} className="flex min-h-[132px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-5 text-lg font-bold hover:border-blue-400 dark:border-slate-800 dark:bg-slate-900">
+              <CloudSun className="h-10 w-10 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Open route and weather
+            </button>
+          )}
+        </StepScreen>
       )}
 
       {tab === 'check' && (
@@ -678,40 +722,6 @@ export function LoadDetail({ id }: { id: string }) {
             void save({ bookingOverrides }, o ? `Booking exception for “${itemId}” allowed by ${o.authorizedBy}: ${o.reason}` : `Booking exception for “${itemId}” removed`);
           }}
         />
-      )}
-
-      {tab === 'progress' && (
-        <ProgressPanel
-          load={load}
-          steps={progressSteps}
-          reminders={reminders}
-          sheet={sheet}
-          busy={busy}
-          canWrite={Boolean(name)}
-          onTrack={quickTrack}
-          onMark={(stepId, done) => {
-            const checks = { ...load.checks };
-            const key = `${MARK_PREFIX}${stepId}`;
-            if (done) checks[key] = { by: name, at: new Date().toISOString() };
-            else delete checks[key];
-            void save({ checks }, done ? `Progress: ${stepId.replace(/_/g, ' ')}` : `Progress undone: ${stepId.replace(/_/g, ' ')}`);
-          }}
-        />
-      )}
-
-      {tab === 'closing' && (
-        <div className="max-w-3xl">
-          <ClosingPanel
-            key={load.closing?.closedAt ?? 'open'}
-            closing={load.closing}
-            items={(draft) => closingChecklist(load, documents, draft, blockingProblems(problems))}
-            suggestedTerms={broker?.paymentTermsDays ? `Net ${broker.paymentTermsDays}` : ''}
-            yourName={yourName}
-            busy={busy}
-            onClose={(closing) => void saveOnly({ closing }, closing.exception ? `Load closed with an exception allowed by ${closing.exception.authorizedBy}: ${closing.exception.reason}` : 'Load closed: all papers on file')}
-            onReopen={() => void saveOnly({ closing: { ...(load.closing ?? emptyClosing()), closedAt: null, closedBy: '' } }, 'Load closing reopened')}
-          />
-        </div>
       )}
 
       {tab === 'messages' && (
@@ -778,42 +788,14 @@ export function LoadDetail({ id }: { id: string }) {
       )}
 
       {tab === 'documents' && (
-        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-          <SectionCard title="Documents for this load" subtitle="What this load needs, and what is on file.">
-            <ul className="flex flex-col divide-y divide-slate-100 text-sm dark:divide-slate-800">
-              {docs.map((d) => {
-                const signed = d.type === 'rate_confirmation' ? docState(documents, 'rate_confirmation_signed') : 'missing';
-                const st = signed === 'missing' ? docState(documents, d.type) : signed;
-                // The driver sheet and the invoice are made in the app, so they count without an upload.
-                const madeHere =
-                  d.type === 'driver_sheet' && load.driverSheet?.versions.length
-                    ? `Sent v${load.driverSheet.versions.at(-1)!.version}${load.driverSheet.acknowledgedVersion ? ' · confirmed' : ''}`
-                    : d.type === 'invoice' && invoiceForLoad?.sentAt
-                      ? `Sent ${invoiceForLoad.invoiceNumber}`
-                      : d.type === 'invoice' && invoiceForLoad
-                        ? 'Draft (not sent)'
-                        : null;
-                return (
-                  <li key={d.type} className="flex items-center justify-between gap-3 py-2">
-                    <span>{d.label}</span>
-                    {st === 'missing' && madeHere ? (
-                      <StatusPill tone={madeHere.startsWith('Draft') ? 'amber' : 'green'}>{madeHere}</StatusPill>
-                    ) : st !== 'missing' ? (
-                      <StatusPill tone={DOC_STATUS_TONE[st]}>{DOC_STATUS_LABELS[st]}</StatusPill>
-                    ) : d.neededNow ? (
-                      <StatusPill tone="red">{d.type === 'pod' ? 'POD pending' : 'Missing'}</StatusPill>
-                    ) : (
-                      <StatusPill tone="slate">Needed later</StatusPill>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </SectionCard>
-          <DocumentsPanel ownerType="load" ownerId={load.id} yourName={yourName} title="Load files" onChange={setDocuments} />
-          <div className="lg:col-span-2">
-            <DocumentGuide load={load} docs={documents} />
-          </div>
+        <div className="flex flex-col gap-4">
+          <Papers types={loadDocsNeeded(load).filter((d) => d.required || docState(documents, d.type) !== 'missing').map((d) => d.type)} docs={documents} off={busy || !yourName.trim()} onUpload={actions.onUpload} />
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <li className="flex items-center gap-2">Driver sheet <StatusPill tone={sheetSent ? 'green' : 'slate'}>{sheetSent ? `Sent v${sheetSent.version}${load.driverSheet?.acknowledgedVersion ? ', confirmed' : ''}` : 'Not sent'}</StatusPill></li>
+            <li className="flex items-center gap-2">Invoice <StatusPill tone={invoiceForLoad?.sentAt ? 'green' : invoiceForLoad ? 'amber' : 'slate'}>{invoiceForLoad?.sentAt ? `Sent ${invoiceForLoad.invoiceNumber}` : invoiceForLoad ? 'Draft, not sent' : 'Not made'}</StatusPill></li>
+          </ul>
+          <DocumentsPanel ownerType="load" ownerId={load.id} yourName={yourName} title="All files" onChange={setDocuments} />
+          <DocumentGuide load={load} docs={documents} />
         </div>
       )}
 

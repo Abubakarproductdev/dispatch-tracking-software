@@ -41,7 +41,7 @@ export function ClosingPanel({
 
   if (saved.closedAt) {
     return (
-      <SectionCard title="Load closed" subtitle={`Closed ${new Date(saved.closedAt).toLocaleString()} by ${saved.closedBy || 'dispatcher'}.`}>
+      <SectionCard title="Load closed" note={`Closed ${new Date(saved.closedAt).toLocaleString()} by ${saved.closedBy || 'dispatcher'}.`}>
         <div className="flex flex-col gap-2 text-sm">
           <p className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-300"><Lock className="h-5 w-5" aria-hidden="true" />Closed. Next: send the invoice with the RC and POD.</p>
           <p>Truck empty in: <span className="font-semibold">{saved.emptyLocation}</span> · Payment terms: <span className="font-semibold">{saved.paymentTerms}</span></p>

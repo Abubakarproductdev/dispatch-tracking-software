@@ -198,7 +198,7 @@ export function MarketCheckPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-      <PageHeader title="Market Check" description="Work out what an offer pays after costs, and compare it with loads you booked before. History is from your own records, not today's market." />
+      <PageHeader title="Market Check" note="History is from your own records, not today's market." description="Work out what an offer pays after costs, and compare it with loads you booked before." />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <SectionCard title="The offer" subtitle="Everything here is typed by you.">
@@ -256,7 +256,7 @@ export function MarketCheckPage() {
             <Kpi label="Estimated profit" value={usd(result.profit)} tone={result.profit === null ? 'slate' : result.profit >= 0 ? 'green' : 'red'} sub={result.profitPerTotalMile !== null ? `${perMile(result.profitPerTotalMile)} total` : undefined} />
           </div>
 
-          <SectionCard title="Where the money goes" subtitle="Estimates from your numbers. Not a quote.">
+          <SectionCard title="Where the money goes" note="An estimate, not a quote.">
             {offer.rate !== null ? (
               <MoneyBar
                 rate={offer.rate}
@@ -276,7 +276,7 @@ export function MarketCheckPage() {
 
           <SectionCard
             title="Your history on this lane"
-            subtitle={laneReady ? `${from.state} → ${to.state}${anyEquipment ? ', any trailer' : `, ${EQUIPMENT_LABELS[equipment]}`}. From loads and notes saved in this app.` : 'Enter the pickup and delivery as “City, ST”.'}
+            note={laneReady ? `${from.state} → ${to.state}${anyEquipment ? ', any trailer' : `, ${EQUIPMENT_LABELS[equipment]}`}. From loads and notes saved in this app.` : 'Enter the pickup and delivery as “City, ST”.'}
             rightSlot={
               <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={anyEquipment} onChange={(e) => setAnyEquipment(e.target.checked)} className="h-4 w-4" /> Any trailer

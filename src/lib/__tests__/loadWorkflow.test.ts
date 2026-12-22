@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { buildBookingCheck } from '../bookingCheck';
 import { createEmptyLoadDraft } from '../defaults';
 import { checkLabel } from '../loadStages';
 import { loadFromCall } from '../loads';
@@ -58,13 +59,15 @@ test('marks: waiting, done by hand, not needed', () => {
     l.tasks['info.broker_checked'] = { ...emptyTaskMark(), status: 'waiting_broker' };
     l.tasks['info.route'] = { ...emptyTaskMark(), status: 'completed', doneAt: 'x', doneBy: 'Abu' };
     l.tasks['info.extras'] = { ...emptyTaskMark(), status: 'not_needed' };
-    // The app sees the addresses itself: a wrong mark cannot hide missing data.
+    // Everything can be ticked by hand. The booking check still looks at the data itself.
     l.call.stops[0].streetAddress = '';
     l.tasks['info.addresses'] = { ...emptyTaskMark(), status: 'completed' };
   });
   assert.equal(task(x, 'info.broker_checked')!.status, 'waiting_broker');
   assert.deepEqual([task(x, 'info.route')!.status, task(x, 'info.route')!.doneBy], ['completed', 'Abu']);
-  assert.equal(task(x, 'info.addresses')!.done, false);
+  assert.equal(task(x, 'info.addresses')!.done, true);
+  const checks = buildBookingCheck({ load: { ...x.load, hos: null, bookingOverrides: {} } as never, carrier: null, broker: null, truck: null, driver: null, today: '2026-12-14', now: NOW });
+  assert.notEqual(checks.find((c) => c.id === 'load.addresses')!.light, 'green');
 });
 
 test('late things turn "Delayed" by themselves, also with an own reminder', () => {

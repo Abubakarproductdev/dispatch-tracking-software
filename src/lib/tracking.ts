@@ -29,6 +29,13 @@ export const SOURCE_LABELS: Record<UpdateSource, string> = {
 /** Stages where the truck is on the road and check calls are expected. */
 export const ON_THE_ROAD: LoadStage[] = ['going_to_pickup', 'loaded', 'in_transit'];
 
+/** Tracking can start before the paperwork is finished: then the driver's own status counts. */
+const BEFORE_THE_ROAD: LoadStage[] = ['found', 'waiting_carrier_ok', 'broker_setup', 'rc_check', 'booked', 'driver_sheet_sent'];
+const isMoving = (load: Pick<LoadFields, 'tracking'>) => {
+  const status = load.tracking?.updates.filter((u) => u.status !== 'check_call').at(-1)?.status;
+  return status === 'going_to_pickup' || status === 'loaded' || status === 'in_transit';
+};
+
 export function emptyTracking(): TrackingLog {
   return { updates: [], stopTimes: {}, bol: null, checkCallHours: 4 };
 }
@@ -73,7 +80,7 @@ export type CheckCall = { state: 'not_needed' } | { state: 'ok'; dueAt: string; 
 /** When the next check call is due. Counted from the last update, or from booking if there is none. */
 export function checkCallStatus(load: Pick<LoadFields, 'tracking' | 'stage' | 'stageBeforeException'>, now: Date, since: string | null = null): CheckCall {
   const stage = load.stage === 'problem' ? load.stageBeforeException : load.stage;
-  if (!stage || !ON_THE_ROAD.includes(stage)) return { state: 'not_needed' };
+  if (!stage || !(ON_THE_ROAD.includes(stage) || (BEFORE_THE_ROAD.includes(stage) && isMoving(load)))) return { state: 'not_needed' };
   const from = lastUpdate(load)?.at ?? since;
   if (!from) return { state: 'overdue', dueAt: now.toISOString(), minutesLate: 0 };
   const hours = load.tracking?.checkCallHours || 4;

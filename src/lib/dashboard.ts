@@ -13,6 +13,7 @@ import type { Problem } from '@/types/problem';
 import { withBrokerDefaults } from '@/lib/brokers';
 import { openFollowUps } from '@/lib/calls/outcomes';
 import { getWorkflow } from '@/lib/loadWorkflow';
+import { isMarked, mainStepOf } from '@/lib/mainSteps';
 import { approvalState, rcState, stageIndex, zonedToUtc } from '@/lib/booking';
 import { DOCUMENT_LABELS, EXPIRING_DOCUMENTS, daysUntil } from '@/lib/carrierReadiness';
 import { DOC_TYPE_LABELS, docState, isUsable } from '@/lib/documents';
@@ -93,7 +94,7 @@ export function buildDashboard(
     const flow = getWorkflow({ load: l, broker: broker ? withBrokerDefaults(broker) : null, docs: docsOf(l), sheet, invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null, now });
     const marked = flow.steps.flatMap((s) => s.tasks).filter((t) => !t.done && t.mark?.status === 'attention' && t.status !== 'delayed');
     // Only what matters for where the load is now. Things missed earlier are listed on the load itself.
-    const tasks = [...flow.delayed, ...marked].filter((t) => t.step >= flow.current);
+    const tasks = [...flow.delayed, ...marked].filter((t) => t.step >= flow.current && !isMarked(l, mainStepOf(t.id)));
     if (tasks.length === 0) return [];
     return [{ id: l.id, title: `${loadName(l)}: ${tasks[0].name}`, detail: `${tasks[0].dueAt !== null ? `was due ${soonText(tasks[0].dueAt)}` : 'needs attention'}${tasks.length > 1 ? ` · and ${tasks.length - 1} more` : ''}`, href: href(l), urgent: true }];
   });

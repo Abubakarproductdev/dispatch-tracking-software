@@ -94,7 +94,7 @@ export function DriverForm({
         </div>
       </SectionCard>
 
-      <SectionCard title="Licence & endorsements" subtitle="As confirmed by the carrier. Do not type the licence number itself.">
+      <SectionCard title="Licence & endorsements" note="Do not type the licence number itself.">
         <FieldLabel label="CDL class" />
         <SegmentedControl<CdlClass>
           name="CDL class"

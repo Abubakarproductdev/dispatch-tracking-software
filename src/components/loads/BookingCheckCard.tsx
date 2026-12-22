@@ -1,15 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, CircleAlert, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, CircleAlert, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import { SectionCard, inputClassName } from '@/components/ui/Controls';
 import { GROUP_LABELS, summarize, type BookingCheckItem, type CheckGroup, type Light } from '@/lib/bookingCheck';
 import type { CheckMark, CheckOverride } from '@/types/loadRecord';
 
 const LIGHT: Record<Light, { icon: typeof CheckCircle2; text: string; ring: string; word: string }> = {
-  green: { icon: CheckCircle2, text: 'text-emerald-700 dark:text-emerald-300', ring: 'border-emerald-200 dark:border-emerald-900', word: 'GREEN' },
-  yellow: { icon: CircleAlert, text: 'text-amber-700 dark:text-amber-300', ring: 'border-amber-300 dark:border-amber-800', word: 'YELLOW' },
-  red: { icon: XCircle, text: 'text-red-700 dark:text-red-300', ring: 'border-red-300 dark:border-red-800', word: 'RED' },
+  green: { icon: CheckCircle2, text: 'text-emerald-700 dark:text-emerald-300', ring: 'border-emerald-200 dark:border-emerald-900', word: 'Green' },
+  yellow: { icon: CircleAlert, text: 'text-amber-700 dark:text-amber-300', ring: 'border-amber-300 dark:border-amber-800', word: 'Yellow' },
+  red: { icon: XCircle, text: 'text-red-700 dark:text-red-300', ring: 'border-red-300 dark:border-red-800', word: 'Red' },
 };
 
 function Row({
@@ -25,6 +25,7 @@ function Row({
   onTick: (done: boolean) => void;
   onOverride: (o: CheckOverride | null) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const [authorizedBy, setAuthorizedBy] = useState('');
@@ -32,17 +33,20 @@ function Row({
   const Icon = l.icon;
   const canAllow = item.critical && item.light !== 'green' && item.overridable && !item.override;
   return (
-    <li className={`rounded-lg border bg-white p-3 dark:bg-slate-900 ${l.ring}`}>
-      <div className="flex items-start gap-2.5">
-        <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${l.text}`} aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-            {item.label}
-            <span className={`text-[11px] font-bold ${l.text}`}>{l.word}</span>
-            {item.critical && <span className="rounded bg-slate-100 px-1.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">Must pass</span>}
-          </p>
+    <li className={`rounded-lg border bg-white dark:bg-slate-900 ${l.ring}`}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left">
+        <Icon className={`h-6 w-6 shrink-0 ${l.text}`} aria-label={l.word} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold leading-tight">{item.label.replace(' (checked by you)', '')}{item.critical && item.light !== 'green' && <span className="text-red-600" title="Must pass before booking"> *</span>}</span>
+          <span className="block truncate text-sm text-slate-600 dark:text-slate-400">{item.override ? `Exception: ${item.override.authorizedBy}` : item.detail}</span>
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+      <div className="border-t border-slate-100 px-3 py-3 dark:border-slate-800">
+        <div className="min-w-0">
           <p className="text-sm text-slate-700 dark:text-slate-300">{item.detail}</p>
-          {item.light !== 'green' && <p className="mt-0.5 text-xs text-slate-500">To fix: {item.fix}</p>}
+          {item.light !== 'green' && <p className="mt-1 text-sm"><strong>Fix:</strong> {item.fix}</p>}
           {item.override && (
             <p className="mt-1 rounded bg-amber-50 p-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
               Exception allowed by {item.override.authorizedBy} ({item.override.by}, {new Date(item.override.at).toLocaleString()}): {item.override.reason}{' '}
@@ -50,7 +54,7 @@ function Row({
             </p>
           )}
           {item.critical && item.light !== 'green' && !item.overridable && (
-            <p className="mt-1 text-xs font-semibold text-red-700 dark:text-red-300">Safety or legal check: it must be fixed. No exception can pass it.</p>
+            <p className="mt-1 text-xs font-semibold text-red-700 dark:text-red-300">Safety or legal: no exception possible.</p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
             {item.manual && (
@@ -65,7 +69,7 @@ function Row({
             )}
             {canAllow && !asking && (
               <button type="button" disabled={busy} onClick={() => setAsking(true)} className="min-h-[36px] rounded-lg border border-amber-400 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:text-amber-200 dark:hover:bg-amber-950/40">
-                Record an allowed exception
+                Allow an exception
               </button>
             )}
           </div>
@@ -97,6 +101,7 @@ function Row({
           )}
         </div>
       </div>
+      )}
     </li>
   );
 }
@@ -120,7 +125,7 @@ export function BookingCheckCard({
   return (
     <SectionCard
       title="Booking check"
-      subtitle="Carrier, broker and load. The app cannot look up authority, insurance or credit: you check them on the official sites and tick."
+      subtitle="The app cannot look up authority, insurance or credit. You check them on the official sites and tick."
     >
       <div className="mb-4 flex flex-col gap-2">
         <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="img" aria-label={`${s.green} green, ${s.yellow} yellow, ${s.red} red`}>
@@ -131,8 +136,8 @@ export function BookingCheckCard({
         <p className={`flex items-center gap-2 text-sm font-semibold ${s.blocking.length ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
           {s.blocking.length ? <ShieldAlert className="h-5 w-5" aria-hidden="true" /> : <ShieldCheck className="h-5 w-5" aria-hidden="true" />}
           {s.blocking.length
-            ? `Do not book yet: ${s.blocking.length} must-pass check${s.blocking.length === 1 ? ' is' : 's are'} not green.`
-            : 'Every must-pass check is green or has an allowed exception.'}
+            ? `Do not book yet: ${s.blocking.length} left *`
+            : 'Ready to book'}
           <span className="font-normal text-slate-500">{s.green} green · {s.yellow} yellow · {s.red} red</span>
         </p>
         {!yourName.trim() && <p className="text-xs text-amber-800 dark:text-amber-300">Type your name at the top of the page to tick checks.</p>}

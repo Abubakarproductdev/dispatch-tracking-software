@@ -67,7 +67,7 @@ export function HoursCard({ load, yourName, busy, onSave }: { load: LoadRecord; 
   const empty = numbers.every(([, , v]) => parseNumericInput(v) === null);
 
   return (
-    <SectionCard title="Driver’s hours" subtitle="A planning help, not an ELD. Location alone does not prove legal hours. The driver and the ELD always decide.">
+    <SectionCard title="Driver’s hours" note="Not an ELD. The driver and the ELD decide.">
       <div className="space-y-4 text-sm">
         {hos ? (
           <p className={old ? 'font-medium text-amber-800 dark:text-amber-300' : ''}>
@@ -144,7 +144,7 @@ export function PacketCard({ load, broker, busy, yourName, onStatus }: { load: L
   if (!broker || !load.carrierId) {
     return (
       <SectionCard title="Carrier packet with this broker">
-        <p className="text-sm">{!broker ? 'The broker is not saved yet. Fill in the broker’s name in step 1.' : 'Pick the truck in step 1 first, so we know the carrier.'}</p>
+        <p className="text-sm">{!broker ? 'No broker saved on this load yet.' : 'No carrier picked yet.'} You can still add files and tick tasks here.</p>
       </SectionCard>
     );
   }

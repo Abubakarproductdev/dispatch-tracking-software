@@ -717,7 +717,7 @@ export function SectionFreightStops({
       {/* Route Miles */}
       <SectionCard
         title="Route Miles"
-        subtitle="Enter mileage from DAT, Maps, or another trusted route source. Never guess mileage from city names."
+        note="Never guess the miles." subtitle="Take them from DAT, Maps or another trusted route source."
         rightSlot={
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${

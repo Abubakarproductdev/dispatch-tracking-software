@@ -128,7 +128,7 @@ export function InvoiceCard({
   return (
     <SectionCard
       title={`Invoice ${invoice.invoiceNumber || '(no number)'}`}
-      subtitle={`Pay to: ${invoice.payTo.name || 'not set'}`}
+      note={`Pay to: ${invoice.payTo.name || 'not set'}`}
       rightSlot={<StatusPill tone={state === 'paid' ? 'green' : overdue || state === 'short_paid' ? 'red' : draft ? 'slate' : 'amber'}>{overdue ? 'Overdue' : INVOICE_STATE_LABELS[state]}</StatusPill>}
     >
       <div className="flex flex-col gap-4 text-sm">

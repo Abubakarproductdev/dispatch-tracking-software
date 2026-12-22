@@ -15,7 +15,7 @@ export function DocumentGuide({ load, docs }: { load: Pick<LoadFields, 'call' | 
   const required = list.filter((d) => d.required);
   const onFile = required.filter((d) => isUsable(docState(docs, d.type))).length;
   return (
-    <SectionCard title="Document guide" subtitle="Tap a document to see who gives it, when, who signs it and where it goes.">
+    <SectionCard title="Who gives and signs what">
       <div className="mb-3 flex items-center gap-3">
         <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div className="h-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${(onFile / (required.length || 1)) * 100}%` }} />

@@ -281,7 +281,7 @@ export function CarrierForm({ value, onChange, readiness, showNameError }: Carri
           ))}
         </div>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          Tanker is a driver CDL endorsement, so it goes on the driver (Step 4).
+          Tanker is a driver CDL endorsement, so it goes on the driver.
         </p>
       </SectionCard>
 

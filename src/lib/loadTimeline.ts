@@ -5,7 +5,10 @@ import type { ActivityEntry } from '@/lib/db';
 import type { CheckMark, LoadStage, TaskMark, TimelineNote } from '@/types/loadRecord';
 import { stageLabel } from '@/lib/loads';
 import { checkLabel } from '@/lib/loadStages';
+import { MAIN_MARK, MAIN_STEPS } from '@/lib/mainSteps';
 import { TASK_STATUS_LABELS, taskName } from '@/lib/loadWorkflow';
+
+const tickName = (id: string) => MAIN_STEPS.find((s) => `${MAIN_MARK}${s.id}` === id)?.title ?? checkLabel(id);
 
 export interface TimelineItem {
   id: string;
@@ -37,8 +40,8 @@ function describeChange(field: string, from: unknown, to: unknown): string[] {
     const before = (from ?? {}) as Record<string, CheckMark>;
     const after = (to ?? {}) as Record<string, CheckMark>;
     const lines: string[] = [];
-    for (const id of Object.keys(after)) if (!before[id]) lines.push(`Ticked: ${checkLabel(id)}`);
-    for (const id of Object.keys(before)) if (!after[id]) lines.push(`Unticked: ${checkLabel(id)}`);
+    for (const id of Object.keys(after)) if (!before[id]) lines.push(`Ticked: ${tickName(id)}`);
+    for (const id of Object.keys(before)) if (!after[id]) lines.push(`Unticked: ${tickName(id)}`);
     return lines;
   }
   if (field === 'tasks') {

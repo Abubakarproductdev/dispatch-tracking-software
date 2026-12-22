@@ -89,7 +89,7 @@ export function buildBookingCheck(x: BookingCheckInput): BookingCheckItem[] {
 
   // --- Carrier -------------------------------------------------------------
   if (!carrier) {
-    add({ id: 'carrier.picked', group: 'carrier', label: 'Carrier picked', light: 'red', detail: 'No carrier on this load', fix: 'Pick the carrier and truck on the Steps tab.', critical: true });
+    add({ id: 'carrier.picked', group: 'carrier', label: 'Carrier picked', light: 'red', detail: 'No carrier on this load', fix: 'Pick the carrier and truck under Truck and driver.', critical: true });
   } else {
     const mc = carrier.mcNumber.trim();
     const dot = carrier.dotNumber.trim();
@@ -122,7 +122,7 @@ export function buildBookingCheck(x: BookingCheckInput): BookingCheckItem[] {
   }
 
   if (!truck) {
-    add({ id: 'carrier.equipment', group: 'carrier', label: 'Right trailer', light: 'red', detail: 'No truck picked', fix: 'Pick the truck on the Steps tab.', critical: true });
+    add({ id: 'carrier.equipment', group: 'carrier', label: 'Right trailer', light: 'red', detail: 'No truck picked', fix: 'Pick the truck under Truck and driver.', critical: true });
   } else {
     add({
       id: 'carrier.equipment', group: 'carrier', label: 'Right trailer', critical: true,

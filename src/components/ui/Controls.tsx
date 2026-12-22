@@ -114,26 +114,51 @@ export function TriStateToggle({
   );
 }
 
+/** A small "i" that opens an explanation. Keeps the screen quiet until someone asks. */
+export function InfoButton({ open, onToggle, about }: { open: boolean; onToggle: () => void; about: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-label={`About ${about}`}
+      title="What is this?"
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-slate-800 ${open ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`}
+    >
+      <Info className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function SectionCard({
   title,
   subtitle,
+  note,
   rightSlot,
   children,
 }: {
   title: string;
+  /** Explanation, shown after pressing the "i". */
   subtitle?: string;
+  /** Always visible. Only for safety, legal limits, or live facts. */
+  note?: string;
   rightSlot?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const [showInfo, setShowInfo] = useState(false);
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            {title}
-          </h2>
-          {subtitle && (
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex min-h-8 items-center gap-1">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              {title}
+            </h2>
+            {subtitle && <InfoButton open={showInfo} onToggle={() => setShowInfo((v) => !v)} about={title} />}
+          </div>
+          {note && <p className="text-sm text-slate-600 dark:text-slate-400">{note}</p>}
+          {subtitle && showInfo && (
+            <p className="mt-1 max-w-prose text-sm text-slate-600 dark:text-slate-400">
               {subtitle}
             </p>
           )}

@@ -25,7 +25,7 @@ export function closingChecklist(
   openBlockingProblems: string[]
 ): ClosingItem[] {
   const items: ClosingItem[] = [
-    { id: 'delivered', label: 'Delivery recorded', done: hasStatus(load, 'delivered'), document: false, hint: 'Record “Delivered” on the Progress tab.' },
+    { id: 'delivered', label: 'Delivery recorded', done: hasStatus(load, 'delivered'), document: false, hint: 'Record “Delivered” under Track the driver.' },
     ...loadDocsNeeded(load)
       .filter((d) => d.required)
       .map((d) => ({

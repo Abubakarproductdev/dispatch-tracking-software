@@ -363,7 +363,7 @@ export function ProblemDetail({ problem, yourName, now, onSaved }: { problem: Pr
   return (
     <SectionCard
       title={problem.title}
-      subtitle={`Opened ${when(problem.reportedAt)} by ${problem.reportedBy}${problem.location ? ` · ${problem.location}` : ''}`}
+      note={`Opened ${when(problem.reportedAt)} by ${problem.reportedBy}${problem.location ? ` · ${problem.location}` : ''}`}
       rightSlot={<StatusPill tone={closed ? 'green' : SEVERITY_TONE[problem.severity]}>{closed ? 'Closed' : SEVERITY_LABELS[problem.severity]}</StatusPill>}
     >
       <div className="flex flex-col gap-4 text-sm">

@@ -16,7 +16,7 @@ import type { DocType } from '@/types/document';
 import type { CallDetails, LoadFields, LoadStage, TaskMark, TaskStatus } from '@/types/loadRecord';
 
 /** The tool on the load page that does this task. */
-export type Tool = 'assign' | 'carrier_ok' | 'packet' | 'rc' | 'sheet' | 'hours' | 'tracking' | 'bol' | 'invoice' | 'route' | 'documents' | 'details' | 'carrier' | 'problems';
+export type Tool = 'assign' | 'carrier_ok' | 'packet' | 'rc' | 'sheet' | 'hours' | 'tracking' | 'bol' | 'invoice' | 'route' | 'documents' | 'details' | 'carrier' | 'problems' | 'broker_update' | 'closing';
 
 export type WorkflowContext = Omit<LoadContext, 'load'> & {
   load: LoadContext['load'] & Pick<LoadFields, 'tasks' | 'hos' | 'tracking' | 'brokerName' | 'carrierName'>;
@@ -36,8 +36,6 @@ interface TaskRule {
   /** Who does it. */
   who: 'Dispatcher' | 'Driver' | 'Carrier' | 'Broker';
   auto?: (x: WorkflowContext) => boolean;
-  /** Auto tasks that may also be marked done by hand. */
-  manualToo?: boolean;
   /** Id in load.checks. */
   check?: string;
   due?: (x: WorkflowContext) => number | null;
@@ -129,14 +127,14 @@ export const WORKFLOW: StepRule[] = [
     tools: ['assign', 'carrier_ok'],
     tasks: [
       { id: 'info.broker', name: 'Save the broker and the contact person', description: 'Company name plus a phone number or email you can reach today.', who: 'Dispatcher', auto: (x) => filled(x.load.call.broker.companyName) && (filled(x.load.call.broker.phone) || filled(x.load.call.broker.email)), tool: 'details' },
-      { id: 'info.broker_checked', name: 'Check that the broker is real', description: 'Look the company up on the official FMCSA site.', checks: ['The company has active broker authority', 'The phone number is the same as on the FMCSA page. If not, call the number on that page', 'The email ends with the company’s own name, not a free email address', 'Stop if they ask you to use another carrier’s name, or the rate is far too good'], link: { label: 'Open the FMCSA page', href: 'https://safer.fmcsa.dot.gov/CompanySnapshot.aspx' }, who: 'Dispatcher', auto: (x) => x.load.call.broker.verified, manualToo: true },
+      { id: 'info.broker_checked', name: 'Check that the broker is real', description: 'Look the company up on the official FMCSA site.', checks: ['The company has active broker authority', 'The phone number is the same as on the FMCSA page. If not, call the number on that page', 'The email ends with the company’s own name, not a free email address', 'Stop if they ask you to use another carrier’s name, or the rate is far too good'], link: { label: 'Open the FMCSA page', href: 'https://safer.fmcsa.dot.gov/CompanySnapshot.aspx' }, who: 'Dispatcher', auto: (x) => x.load.call.broker.verified },
       { id: 'info.number', name: 'Write down the broker’s load number', description: 'Every call, email and invoice needs it.', who: 'Dispatcher', auto: (x) => filled(x.load.brokerLoadNumber), tool: 'details' },
       { id: 'info.addresses', name: 'Get the full pickup and delivery addresses', description: 'Street, city and state for every stop. “Near Chicago” is not enough.', who: 'Dispatcher', auto: (x) => x.load.call.stops.length >= 2 && x.load.call.stops.every((s) => filled(s.streetAddress) && filled(s.city) && filled(s.state)), tool: 'details' },
       { id: 'info.times', name: 'Get dates, times and appointment type', description: 'Date and time for every stop, and whether it is an appointment or first come, first served.', who: 'Dispatcher', auto: (x) => x.load.call.stops.length >= 2 && x.load.call.stops.every((s) => filled(s.date) && filled(s.startTime)), tool: 'details' },
       { id: 'info.freight', name: 'Get the commodity and the weight', description: 'Also pallets or pieces, size, and any special handling.', who: 'Dispatcher', auto: (x) => filled(x.load.call.freight.commodity) && x.load.call.freight.totalWeightLbs !== null, tool: 'details' },
       { id: 'info.fit', name: 'Check that the load fits the truck', description: 'Trailer type, inside size, weight, temperature, and any equipment they ask for.', checks: ['Trailer type and length', 'Weight is under what the truck can carry', 'Pallets and height fit inside', 'Temperature, straps, tarps or liftgate, if they ask for it', 'The truck can reach the pickup in time'], who: 'Dispatcher', check: 'found.fit' },
-      { id: 'info.rate', name: 'Write down the rate and what it includes', description: 'Is it all in, or is fuel or anything else paid on top?', who: 'Dispatcher', auto: (x) => x.load.call.rate.brokerBaseRate !== null && x.load.call.rate.isAllIn !== 'unknown', manualToo: true, tool: 'details' },
-      { id: 'info.extras', name: 'Agree detention, layover, lumper and TONU', description: 'How much, after how many hours, and what proof they need. It must also be on the rate confirmation.', checks: ['Detention: how much per hour, after how many free hours', 'Layover: how much per day', 'Lumper: who pays it, and how you get it back', 'TONU: how much if they cancel after the truck was sent'], who: 'Dispatcher', auto: (x) => filled(x.load.call.accessorials.detention.amount) && filled(x.load.call.accessorials.detention.freeTimeHours), manualToo: true, tool: 'details' },
+      { id: 'info.rate', name: 'Write down the rate and what it includes', description: 'Is it all in, or is fuel or anything else paid on top?', who: 'Dispatcher', auto: (x) => x.load.call.rate.brokerBaseRate !== null && x.load.call.rate.isAllIn !== 'unknown', tool: 'details' },
+      { id: 'info.extras', name: 'Agree detention, layover, lumper and TONU', description: 'How much, after how many hours, and what proof they need. It must also be on the rate confirmation.', checks: ['Detention: how much per hour, after how many free hours', 'Layover: how much per day', 'Lumper: who pays it, and how you get it back', 'TONU: how much if they cancel after the truck was sent'], who: 'Dispatcher', auto: (x) => filled(x.load.call.accessorials.detention.amount) && filled(x.load.call.accessorials.detention.freeTimeHours), tool: 'details' },
       { id: 'info.route', name: 'Check the route, tolls and weather', description: 'Enter the chosen route and its cities in Route weather. Type the miles and the toll cost by hand; check truck restrictions with the carrier.', who: 'Dispatcher', tool: 'route' },
       { id: 'info.truck', name: 'Pick the carrier and the truck', description: 'The truck must be free for the whole trip.', who: 'Dispatcher', auto: (x) => Boolean(x.load.carrierId && x.load.truckId), tool: 'assign' },
       {
@@ -154,12 +152,12 @@ export const WORKFLOW: StepRule[] = [
     stages: ['broker_setup'],
     tools: ['packet'],
     tasks: [
-      { id: 'packet.ask', name: 'Ask if the carrier is already set up with this broker', description: 'If yes, press “Broker approved it” here and this step is done.', who: 'Dispatcher', tool: 'packet', auto: (x) => packet(x) !== 'not_sent', manualToo: true, message: toBroker((x) => `is ${x.load.carrierName || 'our carrier'} already set up with you? If not, please send me the carrier packet for ${ref(x)} today.`) },
-      { id: 'packet.received', name: 'Receive the broker’s carrier packet', description: 'By email or through their online portal (such as RMIS, MyCarrierPackets or Highway). Open the link only if it really comes from the broker.', who: 'Broker', auto: (x) => packet(x) !== 'not_sent', manualToo: true, doc: 'carrier_packet' },
-      { id: 'packet.filled', name: 'Fill in the packet', description: 'Use the saved carrier details. Read the agreement: payment days, who pays claims, and the “no contact with the customer” rules.', checks: ['Payment days, and the quick pay fee if you want it', 'Who pays if freight is damaged', 'The rule about not contacting their customer'], who: 'Dispatcher', auto: (x) => packet(x) !== 'not_sent', manualToo: true, tool: 'carrier' },
+      { id: 'packet.ask', name: 'Ask if the carrier is already set up with this broker', description: 'If yes, press “Broker approved it” here and this step is done.', who: 'Dispatcher', tool: 'packet', auto: (x) => packet(x) !== 'not_sent', message: toBroker((x) => `is ${x.load.carrierName || 'our carrier'} already set up with you? If not, please send me the carrier packet for ${ref(x)} today.`) },
+      { id: 'packet.received', name: 'Receive the broker’s carrier packet', description: 'By email or through their online portal (such as RMIS, MyCarrierPackets or Highway). Open the link only if it really comes from the broker.', who: 'Broker', auto: (x) => packet(x) !== 'not_sent', doc: 'carrier_packet' },
+      { id: 'packet.filled', name: 'Fill in the packet', description: 'Use the saved carrier details. Read the agreement: payment days, who pays claims, and the “no contact with the customer” rules.', checks: ['Payment days, and the quick pay fee if you want it', 'Who pays if freight is damaged', 'The rule about not contacting their customer'], who: 'Dispatcher', auto: (x) => packet(x) !== 'not_sent', tool: 'carrier' },
       { id: 'packet.docs', name: 'Attach the carrier’s documents', description: 'W-9, insurance certificate, MC authority, and the factoring notice (NOA) or a voided check.', checks: ['Insurance certificate, not expired', 'W-9, signed', 'MC authority letter', 'Factoring notice (NOA) or a voided check'], who: 'Dispatcher', auto: (x) => packet(x) === 'sent' || packet(x) === 'approved' || x.carrier?.status === 'Ready', tool: 'carrier' },
-      { id: 'packet.coi', name: 'Insurance certificate in the broker’s name', description: 'Many brokers want to be named as certificate holder. Ask the insurance agent to send it straight to the broker.', who: 'Carrier', auto: (x) => packet(x) === 'approved', manualToo: true },
-      { id: 'packet.signed', name: 'Get the agreement signed by the carrier', description: 'The owner signs, or someone the owner allowed in writing. You may only sign if your agreement with the carrier says so.', who: 'Carrier', auto: (x) => packet(x) === 'sent' || packet(x) === 'approved', manualToo: true },
+      { id: 'packet.coi', name: 'Insurance certificate in the broker’s name', description: 'Many brokers want to be named as certificate holder. Ask the insurance agent to send it straight to the broker.', who: 'Carrier', auto: (x) => packet(x) === 'approved' },
+      { id: 'packet.signed', name: 'Get the agreement signed by the carrier', description: 'The owner signs, or someone the owner allowed in writing. You may only sign if your agreement with the carrier says so.', who: 'Carrier', auto: (x) => packet(x) === 'sent' || packet(x) === 'approved' },
       { id: 'packet.sent', name: 'Send the packet back', description: 'Email it or finish it in their portal. Then press “Packet sent”.', who: 'Dispatcher', auto: (x) => packet(x) === 'sent' || packet(x) === 'approved', tool: 'packet' },
       { id: 'packet.approved', name: 'Broker approves the carrier', description: 'Call if you hear nothing within an hour or two: the load can be gone.', who: 'Broker', auto: (x) => packet(x) === 'approved', tool: 'packet', message: toBroker((x) => `I sent back the carrier packet for ${x.load.carrierName || 'our carrier'}. Is the setup approved? We want to get ${ref(x)} confirmed.`) },
     ],
@@ -172,7 +170,7 @@ export const WORKFLOW: StepRule[] = [
     stages: ['rc_check'],
     tools: ['rc'],
     tasks: [
-      { id: 'rc.request', name: 'Ask for the rate confirmation', description: 'Say the agreed rate and terms in the same message.', who: 'Dispatcher', auto: (x) => rcState(x.load).state !== 'not_received', manualToo: true, message: toBroker((x) => `please send the rate confirmation for ${ref(x)}, ${city(x, 'pickup')} to ${city(x, 'delivery')}${x.load.call.rate.brokerBaseRate ? `, at $${x.load.call.rate.brokerBaseRate.toLocaleString('en-US')}` : ''}. Please include the detention, layover, lumper and TONU terms we agreed.`) },
+      { id: 'rc.request', name: 'Ask for the rate confirmation', description: 'Say the agreed rate and terms in the same message.', who: 'Dispatcher', auto: (x) => rcState(x.load).state !== 'not_received', message: toBroker((x) => `please send the rate confirmation for ${ref(x)}, ${city(x, 'pickup')} to ${city(x, 'delivery')}${x.load.call.rate.brokerBaseRate ? `, at $${x.load.call.rate.brokerBaseRate.toLocaleString('en-US')}` : ''}. Please include the detention, layover, lumper and TONU terms we agreed.`) },
       { id: 'rc.received', name: 'Receive the rate confirmation', description: 'Save the file under Documents and enter the date it came in.', who: 'Broker', auto: (x) => rcState(x.load).state !== 'not_received', tool: 'rc', doc: 'rate_confirmation' },
       { id: 'rc.review', name: 'Check every item against what was agreed', description: 'Carrier name and MC, rate, addresses, times, weight, trailer, commodity, reference numbers and extra pay.', checks: ['Carrier name and MC', 'Rate, and what it includes', 'Pickup and delivery: address, date, time', 'Weight, commodity and trailer type', 'Load number and reference numbers', 'Detention, layover, lumper and TONU', 'The broker’s name is the same company you checked'], who: 'Dispatcher', auto: (x) => rcState(x.load).state === 'ok', tool: 'rc' },
       { id: 'rc.fix', name: 'Get mistakes corrected', description: 'Ask for a new rate confirmation. Do not sign a wrong one, and do not just write on it.', who: 'Broker', applies: (x) => Boolean(x.load.rcCheck?.correctionRequestedAt) || rcState(x.load).state === 'wrong' || rcState(x.load).state === 'stale', auto: (x) => rcState(x.load).state === 'ok', tool: 'rc' },
@@ -213,15 +211,15 @@ export const WORKFLOW: StepRule[] = [
     stages: ['going_to_pickup'],
     tools: ['tracking', 'hours'],
     tasks: [
-      { id: 'pre.left', name: 'Driver is on the way to pickup', description: 'Press “Going to pickup” in Tracking with the place and the arrival time.', who: 'Driver', auto: (x) => hasStatus(x.load, 'going_to_pickup') || hasStatus(x.load, 'at_pickup'), due: (x) => { const at = appointment(x, 'pickup', 'start'); const miles = x.load.call.miles.deadheadToPickup; return at === null ? null : at - (((miles ?? 0) / 45) * 60 + 60) * MIN; }, tool: 'tracking', message: toDriver((x) => `are you rolling to ${city(x, 'pickup')}? Where are you now and when do you get there?`) },
+      { id: 'pre.left', name: 'Driver is on the way to pickup', description: 'Press “Going to pickup” with the place and the arrival time.', who: 'Driver', auto: (x) => hasStatus(x.load, 'going_to_pickup') || hasStatus(x.load, 'at_pickup'), due: (x) => { const at = appointment(x, 'pickup', 'start'); const miles = x.load.call.miles.deadheadToPickup; return at === null ? null : at - (((miles ?? 0) / 45) * 60 + 60) * MIN; }, tool: 'tracking', message: toDriver((x) => `are you rolling to ${city(x, 'pickup')}? Where are you now and when do you get there?`) },
       { id: 'pre.roads', name: 'Check weather and roads to the pickup', description: 'On the day itself: forecasts and closures change.', who: 'Dispatcher', optional: true, tool: 'route' },
       { id: 'pre.eta', name: 'Send the broker the arrival time', description: 'Before they have to ask.', who: 'Dispatcher', due: (x) => before(appointment(x, 'pickup', 'start'), 1), message: toBroker((x) => `the driver for ${ref(x)} is on the way to ${city(x, 'pickup')}.${latest(x)?.location ? ` Now near ${latest(x)!.location}.` : ''} Arrival time: ${latest(x)?.eta || '[time]'}.`) },
       { id: 'pre.late', name: 'If late: tell the broker at once', description: 'Give the new time and ask if the shipper will still load. Ask for it in writing. Skip this if the driver is on time.', who: 'Dispatcher', optional: true, message: toBroker((x) => `the driver for ${ref(x)} is running late because of [reason]. New arrival time at ${city(x, 'pickup')}: [time]. Can the shipper still load, or do we need a new appointment?`) },
       { id: 'pre.arrived', name: 'Driver arrived at pickup', description: 'Note the real time. Detention is counted from here.', who: 'Driver', auto: (x) => hasStatus(x.load, 'at_pickup') || hasStatus(x.load, 'loaded'), due: (x) => appointment(x, 'pickup', 'end'), tool: 'tracking' },
       { id: 'pre.checkin', name: 'Driver checked in and got a door', description: 'Ask for a check-in time on paper or a photo of the gate. It proves detention.', checks: ['Driver gives the pickup number at the gate', 'Arrival time is written on paper, or in a photo', 'Driver tells you the door number'], who: 'Driver', optional: true },
       { id: 'pre.told_arrived', name: 'Tell the broker the driver arrived', description: 'With the time.', who: 'Dispatcher', due: (x) => after(statusAt(x, 'at_pickup'), 30), applies: (x) => hasStatus(x.load, 'at_pickup'), message: toBroker((x) => `the driver for ${ref(x)} checked in at ${city(x, 'pickup')} at ${times(x, 'pickup')?.arrivedAt ? new Date(times(x, 'pickup')!.arrivedAt!).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '[time]'}.`) },
-      { id: 'pre.detention', name: 'Warn the broker before free time ends', description: 'Most brokers only pay detention if you told them before the free hours were over.', who: 'Dispatcher', applies: (x) => Boolean(times(x, 'pickup')?.arrivedAt), auto: (x) => leftInTime(x, 'pickup'), manualToo: true, due: (x) => detentionDue(x, 'pickup'), message: toBroker((x) => `the driver for ${ref(x)} is still waiting at the shipper. The free time is almost over, so detention starts soon. Please note it and confirm by email.`) },
-      { id: 'pre.loaded', name: 'Loading finished', description: 'Press “Loaded” in Tracking.', who: 'Driver', auto: (x) => hasStatus(x.load, 'loaded'), tool: 'tracking' },
+      { id: 'pre.detention', name: 'Warn the broker before free time ends', description: 'Most brokers only pay detention if you told them before the free hours were over.', who: 'Dispatcher', applies: (x) => Boolean(times(x, 'pickup')?.arrivedAt), auto: (x) => leftInTime(x, 'pickup'), due: (x) => detentionDue(x, 'pickup'), message: toBroker((x) => `the driver for ${ref(x)} is still waiting at the shipper. The free time is almost over, so detention starts soon. Please note it and confirm by email.`) },
+      { id: 'pre.loaded', name: 'Loading finished', description: 'Press “Loaded”.', who: 'Driver', auto: (x) => hasStatus(x.load, 'loaded'), tool: 'tracking' },
     ],
   },
   {
@@ -251,7 +249,7 @@ export const WORKFLOW: StepRule[] = [
     stages: ['in_transit'],
     tools: ['tracking', 'hours'],
     tasks: [
-      { id: 'go.rolling', name: 'Driver is rolling to the delivery', description: 'Press “In transit” in Tracking with the place and the arrival time.', who: 'Driver', auto: (x) => hasStatus(x.load, 'in_transit') || hasStatus(x.load, 'at_delivery'), tool: 'tracking' },
+      { id: 'go.rolling', name: 'Driver is rolling to the delivery', description: 'Press “In transit” with the place and the arrival time.', who: 'Driver', auto: (x) => hasStatus(x.load, 'in_transit') || hasStatus(x.load, 'at_delivery'), tool: 'tracking' },
       { id: 'go.calls', name: 'Check calls on time', description: 'Place, arrival time, hours left, any problem. The next one is due at the time shown.', checks: ['Where is the truck now?', 'What time will it arrive?', 'How many driving hours are left?', 'Any problem with the truck or the freight?'], who: 'Dispatcher', auto: (x) => hasStatus(x.load, 'at_delivery'), due: (x) => { const c = checkCallStatus(x.load, new Date(x.now)); return c.state === 'not_needed' ? null : Date.parse(c.dueAt); }, tool: 'tracking', message: toDriver(() => 'check call: where are you now, what time do you expect to arrive, how many driving hours do you have left, and is everything OK?') },
       { id: 'go.broker', name: 'Keep the broker updated', description: 'After each check call, before they ask.', who: 'Dispatcher', check: 'transit.updates', message: toBroker((x) => `update on ${ref(x)}: the truck is near ${latest(x)?.location || '[place]'}. Expected at ${city(x, 'delivery')}: ${latest(x)?.eta || '[time]'}.`) },
       { id: 'go.hours', name: 'Watch the driver’s hours and rest', description: 'Ask what the ELD shows. A GPS location alone does not prove legal hours. If the hours do not fit, move the appointment.', who: 'Dispatcher', auto: (x) => Boolean(x.load.hos && x.now - Date.parse(x.load.hos.at) < 24 * HOUR) || hasStatus(x.load, 'at_delivery'), tool: 'hours' },
@@ -274,8 +272,8 @@ export const WORKFLOW: StepRule[] = [
       { id: 'del.arrived', name: 'Driver arrived at delivery', description: 'Note the real time. Detention is counted from here.', who: 'Driver', auto: (x) => hasStatus(x.load, 'at_delivery') || hasStatus(x.load, 'delivered'), due: (x) => appointment(x, 'delivery', 'end'), tool: 'tracking' },
       { id: 'del.told_arrived', name: 'Tell the broker the driver arrived', description: 'With the time.', who: 'Dispatcher', applies: (x) => hasStatus(x.load, 'at_delivery'), due: (x) => after(statusAt(x, 'at_delivery'), 30), message: toBroker((x) => `the driver for ${ref(x)} checked in at ${city(x, 'delivery')}.`) },
       { id: 'del.lumper', name: 'Lumper: pay it and keep the receipt', description: 'Get the broker’s OK or a payment code before paying.', who: 'Driver', applies: lumperPossible, optional: true, doc: 'lumper_receipt' },
-      { id: 'del.detention', name: 'Warn the broker before free time ends', description: 'Same as at pickup: tell them before the free hours are over.', who: 'Dispatcher', applies: (x) => Boolean(times(x, 'delivery')?.arrivedAt), auto: (x) => leftInTime(x, 'delivery'), manualToo: true, due: (x) => detentionDue(x, 'delivery'), message: toBroker((x) => `the driver for ${ref(x)} is still being unloaded. The free time is almost over, so detention starts soon. Please note it and confirm by email.`) },
-      { id: 'del.unloaded', name: 'Unloading finished and truck left', description: 'Press “Delivered” in Tracking. This also saves the departure time.', who: 'Driver', auto: (x) => hasStatus(x.load, 'delivered'), tool: 'tracking' },
+      { id: 'del.detention', name: 'Warn the broker before free time ends', description: 'Same as at pickup: tell them before the free hours are over.', who: 'Dispatcher', applies: (x) => Boolean(times(x, 'delivery')?.arrivedAt), auto: (x) => leftInTime(x, 'delivery'), due: (x) => detentionDue(x, 'delivery'), message: toBroker((x) => `the driver for ${ref(x)} is still being unloaded. The free time is almost over, so detention starts soon. Please note it and confirm by email.`) },
+      { id: 'del.unloaded', name: 'Unloading finished and truck left', description: 'Press “Delivered”. This also saves the departure time.', who: 'Driver', auto: (x) => hasStatus(x.load, 'delivered'), tool: 'tracking' },
       { id: 'del.pod', name: 'Get the signed POD from the driver', description: 'Before the driver leaves: signed, dated, name printed, all pages. Upload it.', checks: ['The receiver signed it and printed their name', 'Date, and the in and out times', 'Every page is there and easy to read', 'Nothing is written about shortage or damage'], who: 'Driver', auto: (x) => hasDoc(x, 'pod'), due: (x) => after(statusAt(x, 'delivered'), 60), tool: 'documents', doc: 'pod', message: toDriver((x) => `please send a clear photo of every page of the signed POD for ${ref(x)} before you leave.`) },
       { id: 'del.exceptions', name: 'Check the POD for shortage or damage notes', description: 'If the receiver wrote anything, take photos and tell the broker the same day.', who: 'Dispatcher', check: 'delivered.exceptions', tool: 'problems' },
       { id: 'del.broker', name: 'Tell the broker it is delivered', description: 'Send the POD and the delivery time.', who: 'Dispatcher', due: (x) => after(statusAt(x, 'delivered'), 60), message: toBroker((x) => `${ref(x)} is delivered at ${city(x, 'delivery')}. The signed POD is attached. Please confirm that you have everything.`) },
@@ -295,7 +293,7 @@ export const WORKFLOW: StepRule[] = [
       { id: 'pay.extras', name: 'Get extra charges approved in writing', description: 'Detention, layover, lumper: ask for a new rate confirmation that shows them, before you send the invoice.', who: 'Broker', optional: true, message: toBroker((x) => `please send a revised rate confirmation for ${ref(x)} that includes [detention / layover / lumper] of $[amount], so we can invoice it.`) },
       { id: 'pay.invoice', name: 'Make the invoice', description: 'From the carrier, with the broker’s load number and the right “pay to” (the factoring company if there is one).', who: 'Dispatcher', auto: (x) => Boolean(x.invoice), tool: 'invoice' },
       { id: 'pay.sent', name: 'Send the POD and the invoice', description: 'To the billing address or portal on the rate confirmation, or to the factoring company.', checks: ['The load number is on the invoice', 'The amount is the same as on the rate confirmation', 'It goes to the billing email on the rate confirmation', 'The papers are attached'], who: 'Dispatcher', auto: (x) => Boolean(x.invoice && x.invoice.state !== 'draft'), due: (x) => after(statusAt(x, 'delivered'), 24 * 60), tool: 'invoice' },
-      { id: 'pay.received', name: 'Ask if the paperwork is complete', description: 'A day or two later. Ask for the date they will pay.', who: 'Dispatcher', auto: (x) => x.invoice?.state === 'paid', manualToo: true, applies: (x) => Boolean(x.invoice && x.invoice.state !== 'draft'), message: toBroker((x) => `did your billing team get the invoice and the POD for ${ref(x)}? Is anything missing, and which date will it be paid?`) },
+      { id: 'pay.received', name: 'Ask if the paperwork is complete', description: 'A day or two later. Ask for the date they will pay.', who: 'Dispatcher', auto: (x) => x.invoice?.state === 'paid', applies: (x) => Boolean(x.invoice && x.invoice.state !== 'draft'), message: toBroker((x) => `did your billing team get the invoice and the POD for ${ref(x)}? Is anything missing, and which date will it be paid?`) },
       { id: 'pay.due', name: 'Know the payment date', description: 'Enter the due date on the invoice.', who: 'Dispatcher', auto: (x) => Boolean(x.invoice?.dueDate), tool: 'invoice' },
       { id: 'pay.paid', name: 'Payment received in full', description: 'Record it with the check or remittance number.', who: 'Broker', auto: (x) => x.invoice?.state === 'paid', due: (x) => (x.invoice?.dueDate ? Date.parse(`${x.invoice.dueDate}T23:59:59Z`) : null), tool: 'invoice' },
       { id: 'pay.short', name: 'Ask why the payment is short', description: 'Get the reason in writing and the missing amount paid, or agree on it.', who: 'Dispatcher', applies: (x) => x.invoice?.state === 'short_paid' || x.invoice?.state === 'partly_paid', tool: 'invoice' },
@@ -328,8 +326,8 @@ export interface TaskView {
   done: boolean;
   optional: boolean;
   person: string;
-  /** Can the dispatcher mark it done here, or does the app see it by itself? */
-  canTick: boolean;
+  /** The app sees by itself that this is done, from the saved records. */
+  auto: boolean;
   check: string | null;
   mark: TaskMark | null;
   doneAt: string | null;
@@ -377,9 +375,10 @@ function taskState(x: WorkflowContext, t: TaskRule) {
   const mark = x.load.tasks?.[t.id] ?? null;
   const tick = t.check ? x.load.checks[t.check] : undefined;
   const auto = t.auto?.(x) ?? false;
-  const canTick = !t.auto || Boolean(t.manualToo);
-  const ticked = Boolean(tick) || (canTick && mark?.status === 'completed');
-  return { mark, tick, canTick, completed: auto || ticked, done: auto || ticked || mark?.status === 'not_needed' };
+  // Every task can also be ticked by hand. The booking and closing locks read the records
+  // themselves (loadStages, bookingGuard), so a tick here never opens them.
+  const ticked = Boolean(tick) || mark?.status === 'completed';
+  return { mark, tick, auto, completed: auto || ticked, done: auto || ticked || mark?.status === 'not_needed' };
 }
 
 function currentStep(x: WorkflowContext): number {
@@ -400,7 +399,7 @@ export function getWorkflow(x: WorkflowContext): Workflow {
     const tasks = s.tasks
       .filter((t) => !t.applies || t.applies(x))
       .map<TaskView>((t) => {
-        const { mark, tick, canTick, completed, done } = taskState(x, t);
+        const { mark, tick, auto, completed, done } = taskState(x, t);
         const dueAt = mark?.dueAt ? Date.parse(mark.dueAt) : (t.due?.(x) ?? null);
         let status: TaskStatus;
         if (completed) status = 'completed';
@@ -421,7 +420,7 @@ export function getWorkflow(x: WorkflowContext): Workflow {
           done,
           optional: Boolean(t.optional),
           person: mark?.person || (t.who === 'Driver' && x.driverName ? `Driver (${x.driverName})` : t.who),
-          canTick,
+          auto,
           check: t.check ?? null,
           mark,
           doneAt: tick?.at ?? (mark?.status === 'completed' ? mark.doneAt : null),

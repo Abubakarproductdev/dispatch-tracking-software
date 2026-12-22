@@ -208,7 +208,7 @@ export function BrokerForm({
           </div>
         </div>
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-          If the carrier uses factoring, invoices usually go to the factoring company instead (set on the invoice in Step 13).
+          If the carrier uses factoring, invoices usually go to the factoring company instead.
         </p>
       </SectionCard>
 
