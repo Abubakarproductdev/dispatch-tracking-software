@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, Fragment, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Building2, CalendarCheck, CalendarClock, CloudSun, DollarSign, FileText, Handshake, Info, LayoutGrid, LifeBuoy, Mail, MessageSquare, MessageSquarePlus, Package, Pencil, PhoneCall, Route, ShieldCheck, Truck as TruckIcon, UserRound, Weight, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Building2, CalendarCheck, CalendarClock, CloudSun, DollarSign, FileText, Handshake, Info, LayoutGrid, LifeBuoy, Mail, MapPin, MessageSquare, MessageSquarePlus, Package, Pencil, PhoneCall, Route, ShieldCheck, Truck as TruckIcon, UserRound, Weight, type LucideIcon } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
 import { fetchActivity, fetchRecord, fetchRecords, saveChanges, saveNewRecord } from '@/lib/api';
@@ -39,7 +39,7 @@ import { DocumentsPanel } from '@/components/documents/DocumentsPanel';
 import { DocumentGuide } from '@/components/documents/DocumentGuide';
 import { docState } from '@/lib/documents';
 import { loadDocsNeeded } from '@/lib/documentGuide';
-import type { DocumentRecord } from '@/types/document';
+import type { DocType, DocumentRecord } from '@/types/document';
 import type { Invoice } from '@/types/invoice';
 import { InvoiceCard } from '@/components/invoices/InvoiceCard';
 import { invoiceState } from '@/lib/invoices';
@@ -50,7 +50,9 @@ import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard } from './LoadSidePanel';
 import { Papers, StageBar, StepBoard, StepScreen, type TaskActions } from './StepBoard';
 import { DriverTexts, OnTheRoad, RoadLine } from './TrackDriver';
-import { MAIN_MARK, TRIP_STATUSES, getMainSteps, type MainStepId, type TripStep } from '@/lib/mainSteps';
+import { MAIN_MARK, MAIN_STEPS, SESSIONS, TRIP_STATUSES, getMainSteps, pageOf, sessionOf, spaceOf, type MainStepId, type SessionId, type TripStep } from '@/lib/mainSteps';
+import { SESSION_ICONS } from './visuals';
+import { BackLink, SpaceSwitch } from './SpaceSwitch';
 import { newsTask, type BrokerNews } from '@/lib/driverMessages';
 import { HoursCard, PacketCard } from './StepCards';
 import { BookingCheckCard } from './BookingCheckCard';
@@ -64,13 +66,13 @@ import { todayLocal } from '@/lib/carrierReadiness';
 import type { PacketStatus } from '@/types/broker';
 
 type Tab = 'steps' | 'check' | 'details' | 'documents' | 'messages' | 'route';
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: 'steps', label: 'Steps', icon: LayoutGrid },
-  { id: 'check', label: 'Booking check', icon: ShieldCheck },
-  { id: 'documents', label: 'Documents', icon: FileText },
-  { id: 'messages', label: 'Calls', icon: MessageSquare },
-  { id: 'route', label: 'Route', icon: CloudSun },
-  { id: 'details', label: 'Details', icon: Info },
+const TABS: { id: Tab; label: string; icon: LucideIcon; in: SessionId[] }[] = [
+  { id: 'steps', label: 'Steps', icon: LayoutGrid, in: ['book', 'move', 'paid'] },
+  { id: 'check', label: 'Booking check', icon: ShieldCheck, in: ['book', 'move'] },
+  { id: 'documents', label: 'Papers', icon: FileText, in: ['move', 'paid'] },
+  { id: 'messages', label: 'Calls', icon: MessageSquare, in: ['book', 'move', 'paid'] },
+  { id: 'route', label: 'Route', icon: CloudSun, in: ['book', 'move'] },
+  { id: 'details', label: 'Details', icon: Info, in: ['book', 'move', 'paid'] },
 ];
 type Talk = NonNullable<TimelineNote['with']>;
 
@@ -137,7 +139,11 @@ function LoadFacts({ load }: { load: LoadRecord }) {
   );
 }
 
-export function LoadDetail({ id }: { id: string }) {
+/** Which papers belong to a section. */
+const PAPERS_OF = (space: SessionId): DocType[] => MAIN_STEPS.filter((x) => sessionOf(x.id) === space).flatMap((x) => x.papers);
+
+/** One load, in one of its three sections. Each section is its own page with only its own steps, papers and tools. */
+export function LoadDetail({ id, space }: { id: string; space: SessionId }) {
   const router = useRouter();
   const [load, setLoad] = useState<LoadRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -164,13 +170,13 @@ export function LoadDetail({ id }: { id: string }) {
   const [routeOpened, setRouteOpened] = useState(false);
   /** null = the board with all steps. */
   const [openStep, setOpenStep] = useState<MainStepId | null>(null);
-  // The board comes back at the session of the step that was open last.
-  const [lastStep, setLastStep] = useState<MainStepId | null>(null);
   /** Typed in the open step but not saved yet. */
   const unsaved = useRef<Draft | null>(null);
   const keepDraft = useCallback((d: Draft | null) => {
     unsaved.current = d;
   }, []);
+  /** The save that is running, so a page is never left before its work is kept. */
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
   const now = useNow();
 
   useEffect(() => {
@@ -220,17 +226,19 @@ export function LoadDetail({ id }: { id: string }) {
 
   /** Saves some fields of this load, with a reason for the change log. */
   const saveOnly = useCallback(
-    async (fields: Partial<LoadFields>, reason: string) => {
-      if (!load) return;
+    async (fields: Partial<LoadFields>, reason: string): Promise<boolean> => {
+      if (!load) return false;
       setBusy(true);
       setActionError(null);
       try {
         const by = yourName.trim();
         const saved = await saveChanges<LoadRecord>('loads', load.id, { ...fields }, by ? `${reason} (by ${by})` : reason);
         setLoad(withLoadDefaults(saved));
-        setActivity(await fetchActivity({ collection: 'loads', recordId: load.id, limit: 200 }));
+        fetchActivity({ collection: 'loads', recordId: load.id, limit: 200 }).then(setActivity).catch(() => undefined);
+        return true;
       } catch (e) {
         setActionError(`Not saved: ${e instanceof Error ? e.message.replace(/\.+$/, '') : 'unknown error'}. Try again.`);
+        return false;
       } finally {
         setBusy(false);
       }
@@ -300,17 +308,11 @@ export function LoadDetail({ id }: { id: string }) {
     [activity, load?.timeline, carrierNames, trucks, drivers]
   );
 
-  const back = (
-    <Link href="/loads" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">
-      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-      All loads
-    </Link>
-  );
-
+  const session = SESSIONS.find((x) => x.id === space)!;
   if (error) {
     return (
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-        {back}
+        <BackLink space={space} />
         <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>
       </main>
     );
@@ -332,15 +334,20 @@ export function LoadDetail({ id }: { id: string }) {
 
   /** Up to the driver sheet the stage follows the checks by itself. After that it follows what the driver reports. */
   const autoLimit = (): LoadStage => (bookingStageIndex(load.stage) < bookingStageIndex('driver_sheet_sent') ? 'driver_sheet_sent' : stepOfStage(load).stages.at(-1)!);
-  const save = async (fields: Partial<LoadFields>, reason: string) => {
+  const saveAndMove = async (fields: Partial<LoadFields>, reason: string): Promise<boolean> => {
     if (fields.stage || isExceptionStage(load.stage) || load.stage === 'paid') return saveOnly(fields, reason);
     const { stage } = moveOn({ ...load, ...fields }, autoLimit());
     if (stage === load.stage) return saveOnly(fields, reason);
     const rcSigned = bookingStageIndex('booked');
     if (bookingStageIndex(load.stage) >= rcSigned || bookingStageIndex(stage) < rcSigned) return saveOnly({ ...fields, stage }, reason);
     // The server checks this move again. Keep what was typed even if it says no.
-    await saveOnly(fields, reason);
-    return saveOnly({ stage }, `Stage moved to “${stageLabel(stage)}”`);
+    if (!(await saveOnly(fields, reason))) return false;
+    await saveOnly({ stage }, `Stage moved to “${stageLabel(stage)}”`);
+    return true;
+  };
+  const save = (fields: Partial<LoadFields>, reason: string) => {
+    saving.current = saveAndMove(fields, reason);
+    return saving.current;
   };
 
   const c = load.call;
@@ -385,10 +392,17 @@ export function LoadDetail({ id }: { id: string }) {
     const d = takeDraft();
     if (d) void save(d.fields, d.reason);
   };
+  /** To another page, after everything is saved. Stays here when saving failed, with the reason on screen. */
+  const leaveTo = async (href: string) => {
+    flushDraft();
+    const kept = await saving.current;
+    saving.current = Promise.resolve(true);
+    if (kept) router.push(href);
+  };
   const showStep = (step: MainStepId | null) => {
+    if (step && sessionOf(step) !== space) return void leaveTo(`/loads/${sessionOf(step)}/${load.id}`);
     flushDraft();
     setOpenStep(step);
-    if (step) setLastStep(step);
     window.scrollTo({ top: 0 });
   };
   const markStep = (step: MainStepId, done: boolean) => {
@@ -749,10 +763,39 @@ export function LoadDetail({ id }: { id: string }) {
 
   const talk = timeline.filter((t) => (talkFilter === 'all' ? true : talkFilter === 'changes' ? t.kind === 'change' : t.with === talkFilter));
 
+  // The header shows only what matters in this section.
+  const place = (type: 'pickup' | 'delivery') => {
+    const stop = type === 'pickup' ? c.stops.find((x) => x.type === type) : [...c.stops].reverse().find((x) => x.type === type);
+    return [stop?.city, stop?.state].filter((v) => v?.trim()).join(', ');
+  };
+  const dollars = c.rate.brokerBaseRate === null ? '' : c.rate.brokerBaseRate.toLocaleString('en-US');
+  const headFacts: [LucideIcon, string | undefined, string][] = {
+    book: [
+      [MapPin, place('pickup') || place('delivery') ? `${place('pickup') || '?'} to ${place('delivery') || '?'}` : '', 'No cities'],
+      [Handshake, load.brokerName, 'No broker'],
+      [DollarSign, dollars, 'No rate'],
+    ] satisfies [LucideIcon, string | undefined, string][],
+    move: [
+      [TruckIcon, load.truckLabel, 'No truck'],
+      [UserRound, driver?.name, 'No driver'],
+      [Handshake, load.brokerName, 'No broker'],
+    ] satisfies [LucideIcon, string | undefined, string][],
+    paid: [
+      [DollarSign, dollars, 'No rate'],
+      [Building2, load.carrierName, 'No carrier'],
+      [Handshake, load.brokerName, 'No broker'],
+    ] satisfies [LucideIcon, string | undefined, string][],
+  }[space];
+  const SpaceIcon = SESSION_ICONS[space];
+  const where = spaceOf(load, documents);
+  const home = pageOf(where);
+  const order = (x: SessionId) => SESSIONS.findIndex((y) => y.id === x);
+  const elsewhere = home === space ? null : where === 'not_booked' ? 'This load was not booked.' : order(home) > order(space) ? (space === 'book' ? 'This load is booked.' : 'This load is delivered.') : home === 'book' ? 'This load is not booked yet.' : 'This load has no POD yet.';
+
   return (
     <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {back}
+        <BackLink space={space} onLeave={(href) => void leaveTo(href)} />
         <label className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${name ? '' : 'border border-amber-400 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40'}`}>
           <span className="font-semibold">{name ? 'Your name' : 'Type your name to start'}</span>
           <input
@@ -766,32 +809,41 @@ export function LoadDetail({ id }: { id: string }) {
         </label>
       </div>
 
-      <header className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)] lg:items-end">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold">Load {load.brokerLoadNumber || '(no number yet)'}</h1>
-            <StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill>
+      <header className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white"><SpaceIcon className="h-7 w-7" aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-blue-700 dark:text-blue-300">{session.title}</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 className="text-2xl font-bold">Load {load.brokerLoadNumber || '(no number yet)'}</h1>
+                {(session.stages.includes(load.stage) || isExceptionStage(load.stage)) && <StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill>}
+              </div>
+            </div>
           </div>
+          <SpaceSwitch id={load.id} space={space} steps={mainSteps} onLeave={(href) => void leaveTo(href)} />
+        </div>
+        <div className="grid items-end gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]">
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            {([
-              [Handshake, load.brokerName, 'No broker'],
-              [Building2, load.carrierName, 'No carrier'],
-              [TruckIcon, load.truckLabel, 'No truck'],
-              [UserRound, driver?.name, 'No driver'],
-              [DollarSign, c.rate.brokerBaseRate === null ? '' : c.rate.brokerBaseRate.toLocaleString('en-US'), 'No rate'],
-            ] as [LucideIcon, string | undefined, string][]).map(([Icon, value, none]) => (
+            {headFacts.map(([Icon, value, none]) => (
               <li key={none} className={`flex items-center gap-1.5 ${value ? 'font-medium' : 'text-slate-500 dark:text-slate-400'}`}><Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />{value || none}</li>
             ))}
           </ul>
+          {space === 'move' && <RoadLine load={load} compact />}
         </div>
-        <RoadLine load={load} compact />
+        {elsewhere && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium dark:bg-slate-800">
+            {elsewhere}
+            <button type="button" onClick={() => void leaveTo(`/loads/${home}/${load.id}`)} className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-300">Open {SESSIONS.find((x) => x.id === home)!.title} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+          </p>
+        )}
       </header>
 
       {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{actionError}</p>}
 
       <nav aria-label="Load views" className="-mx-4 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0 dark:border-slate-800">
         <div className="flex min-w-max gap-1">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.in.includes(space)).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -807,9 +859,9 @@ export function LoadDetail({ id }: { id: string }) {
 
       {tab === 'steps' && !shownStep && (
         <>
-          <StepBoard steps={mainSteps} last={lastStep} off={busy || !name} onOpen={showStep} onMarkStep={markStep} />
-          <StageBar stage={load.stage} workStage={workStage} next={next} moveLabel={moveLabel} onMove={finishStep} busy={busy} />
-          <div className="grid gap-4 md:grid-cols-2 md:items-start">
+          <StepBoard space={space} steps={mainSteps} off={busy || !name} onOpen={showStep} onMarkStep={markStep} />
+          <StageBar space={space} stage={load.stage} workStage={workStage} next={next} moveLabel={moveLabel} onMove={finishStep} busy={busy} />
+          {space !== 'book' && <div className="grid gap-4 md:grid-cols-2 md:items-start">
             <LoadProblemsCard loadId={load.id} problems={problems} />
             <Link
               href={`/problems/solver?load=${encodeURIComponent(load.id)}&loadNumber=${encodeURIComponent(load.brokerLoadNumber)}`}
@@ -817,7 +869,7 @@ export function LoadDetail({ id }: { id: string }) {
             >
               <LifeBuoy className="h-6 w-6 text-red-600" aria-hidden="true" /> Something went wrong?
             </Link>
-          </div>
+          </div>}
         </>
       )}
 
@@ -915,13 +967,13 @@ export function LoadDetail({ id }: { id: string }) {
 
       {tab === 'documents' && (
         <div className="flex flex-col gap-4">
-          <Papers types={loadDocsNeeded(load).filter((d) => d.required || docState(documents, d.type) !== 'missing').map((d) => d.type)} docs={documents} off={busy || !yourName.trim()} onUpload={actions.onUpload} />
+          <Papers types={PAPERS_OF(space).filter((t) => t === 'carrier_packet' ? c.terms?.packetRequired !== 'no' : loadDocsNeeded(load).some((d) => d.type === t && d.required) || docState(documents, t) !== 'missing')} docs={documents} off={busy || !yourName.trim()} onUpload={actions.onUpload} />
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <li className="flex items-center gap-2">Driver sheet <StatusPill tone={sheetSent ? 'green' : 'slate'}>{sheetSent ? `Sent v${sheetSent.version}${load.driverSheet?.acknowledgedVersion ? ', confirmed' : ''}` : 'Not sent'}</StatusPill></li>
-            <li className="flex items-center gap-2">Invoice <StatusPill tone={invoiceForLoad?.sentAt ? 'green' : invoiceForLoad ? 'amber' : 'slate'}>{invoiceForLoad?.sentAt ? `Sent ${invoiceForLoad.invoiceNumber}` : invoiceForLoad ? 'Draft, not sent' : 'Not made'}</StatusPill></li>
+            {space === 'move' && <li className="flex items-center gap-2">Driver sheet <StatusPill tone={sheetSent ? 'green' : 'slate'}>{sheetSent ? `Sent v${sheetSent.version}${load.driverSheet?.acknowledgedVersion ? ', confirmed' : ''}` : 'Not sent'}</StatusPill></li>}
+            {space === 'paid' && <li className="flex items-center gap-2">Invoice <StatusPill tone={invoiceForLoad?.sentAt ? 'green' : invoiceForLoad ? 'amber' : 'slate'}>{invoiceForLoad?.sentAt ? `Sent ${invoiceForLoad.invoiceNumber}` : invoiceForLoad ? 'Draft, not sent' : 'Not made'}</StatusPill></li>}
           </ul>
           <DocumentsPanel ownerType="load" ownerId={load.id} yourName={yourName} title="All files" onChange={setDocuments} />
-          <DocumentGuide load={load} docs={documents} />
+          {space === 'move' && <DocumentGuide load={load} docs={documents} />}
         </div>
       )}
 

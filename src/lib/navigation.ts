@@ -2,6 +2,7 @@ import {
   Building2,
   CloudSun,
   LineChart,
+  Contact,
   Handshake,
   LayoutDashboard,
   Package,
@@ -11,8 +12,19 @@ import {
   TriangleAlert,
   LifeBuoy,
   Truck,
+  UsersRound,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
+
+export type NavGroup = 'top' | 'loads' | 'tools' | 'records';
+/** The parts of the menu, in order. */
+export const NAV_GROUPS: { id: NavGroup; title: string | null }[] = [
+  { id: 'top', title: null },
+  { id: 'loads', title: 'Loads' },
+  { id: 'tools', title: 'Calls and tools' },
+  { id: 'records', title: 'Records' },
+];
 
 /** One item in the left menu. `planStep` points to the step in SIMPLE_PLAN.md that builds this page. */
 export interface NavItem {
@@ -21,8 +33,8 @@ export interface NavItem {
   icon: LucideIcon;
   planStep: number;
   summary: string;
-  /** The everyday pages. The others sit in the smaller "Records" group. */
-  main?: boolean;
+  /** Where it sits in the menu. */
+  group: NavGroup;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -30,7 +42,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/',
     label: 'Dashboard',
     icon: LayoutDashboard,
-    main: true,
+    group: 'top',
     planStep: 14,
     summary:
       "Today's work in one place: loads waiting for carrier OK, pickups due soon, loads with no update, missing PODs, unpaid invoices and expiring documents.",
@@ -39,7 +51,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/call-desk',
     label: 'Call Desk',
     icon: Phone,
-    main: true,
+    group: 'tools',
     planStep: 0,
     summary: 'Guided calls with carriers and brokers.',
   },
@@ -47,24 +59,47 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/cold-call',
     label: 'Cold Call',
     icon: PhoneOutgoing,
-    main: true,
+    group: 'tools',
     planStep: 0,
     summary: 'A short script for calling a carrier for the first time.',
   },
   {
-    href: '/loads',
-    label: 'Loads',
-    icon: Package,
-    main: true,
+    href: '/loads/book',
+    label: 'Book loads',
+    icon: Handshake,
+    group: 'loads',
     planStep: 7,
-    summary:
-      'Every load with one stage, a "Next action" box, a stage checklist, stops, rate, timeline and documents.',
+    summary: 'Loads you are looking at: route, time, rate, broker check and the call that ends in Book or Don’t book.',
+  },
+  {
+    href: '/loads/move',
+    label: 'Move loads',
+    icon: Truck,
+    group: 'loads',
+    planStep: 7,
+    summary: 'Booked loads: packet, rate confirmation, pickup, tracking, delivery and POD.',
+  },
+  {
+    href: '/loads/paid',
+    label: 'Get paid',
+    icon: Wallet,
+    group: 'loads',
+    planStep: 7,
+    summary: 'Delivered loads: invoice, papers, payment and closing.',
+  },
+  {
+    href: '/loads',
+    label: 'All loads',
+    icon: Package,
+    group: 'loads',
+    planStep: 7,
+    summary: 'Every load, also the finished ones and those not booked.',
   },
   {
     href: '/market',
     label: 'Market Check',
     icon: LineChart,
-    main: true,
+    group: 'tools',
     planStep: 0,
     summary: 'Rate per mile, trip costs and profit for an offer, next to the rates of loads you booked before on similar lanes.',
   },
@@ -72,7 +107,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/weather',
     label: 'Route Weather',
     icon: CloudSun,
-    main: true,
+    group: 'tools',
     planStep: 0,
     summary: 'Weather from Xweather and Tomorrow.io at each city of your chosen route, for the hour the truck is there.',
   },
@@ -80,6 +115,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/carriers',
     label: 'Carriers',
     icon: Building2,
+    group: 'records',
     planStep: 3,
     summary:
       'Carrier companies with MC/DOT numbers, COI, W-9 and voided check or NOA, plus a Ready / Not ready / Blocked status.',
@@ -87,7 +123,8 @@ export const NAV_ITEMS: NavItem[] = [
   {
     href: '/drivers-trucks',
     label: 'Drivers & Trucks',
-    icon: Truck,
+    icon: UsersRound,
+    group: 'records',
     planStep: 4,
     summary:
       'Drivers (CDL, endorsements, availability) and trucks (reefer, dry van, flatbed, power only, box truck) for each carrier.',
@@ -95,7 +132,8 @@ export const NAV_ITEMS: NavItem[] = [
   {
     href: '/brokers',
     label: 'Brokers',
-    icon: Handshake,
+    icon: Contact,
+    group: 'records',
     planStep: 5,
     summary:
       'Broker contacts, payment terms and the carrier-packet status for each carrier.',
@@ -104,6 +142,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/problems',
     label: 'Problems',
     icon: TriangleAlert,
+    group: 'records',
     planStep: 11,
     summary:
       'Lumper, detention, layover, TONU, breakdowns, theft, shortages and more, each with a step list and a sample broker message.',
@@ -112,6 +151,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/problems/solver',
     label: 'Problem solver',
     icon: LifeBuoy,
+    group: 'records',
     planStep: 11,
     summary: 'Twenty step-by-step playbooks: what to do now, who to call, what to say, what proof to keep.',
   },
@@ -119,6 +159,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/invoices',
     label: 'Invoices',
     icon: Receipt,
+    group: 'records',
     planStep: 13,
     summary:
       'Invoices paid to the factoring company or the carrier, with POD/BOL checks, due dates and short-pay tracking.',

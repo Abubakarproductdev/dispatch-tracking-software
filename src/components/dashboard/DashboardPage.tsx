@@ -3,16 +3,18 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
-  CalendarClock, CheckCircle2, CircleDollarSign, ClipboardCheck, Clock, FileClock, FileSearch, FileX2, Gauge, Handshake, Package, PackageCheck, PhoneCall, PhoneMissed,
-  Receipt, ReceiptText, Truck, TriangleAlert, Wallet, type LucideIcon,
+  CalendarClock, CheckCircle2, CircleDollarSign, Clock, FileClock, FileSearch, FileX2, Gauge, Handshake, Package, PhoneCall, PhoneMissed,
+  Receipt, ReceiptText, TriangleAlert, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { RoadLine } from '@/components/loads/TrackDriver';
+import { SESSION_ICONS } from '@/components/loads/visuals';
 import { useNow } from '@/components/ui/useNow';
 import { fetchRecords } from '@/lib/api';
 import { formatCurrency } from '@/lib/calculations';
 import { todayLocal } from '@/lib/carrierReadiness';
 import { buildDashboard, type DashItem, realStage } from '@/lib/dashboard';
 import { withLoadDefaults } from '@/lib/loads';
+import { SESSIONS, spaceOf, type SessionId } from '@/lib/mainSteps';
 import { lastUpdate } from '@/lib/tracking';
 import type { Broker } from '@/types/broker';
 import type { CallRecord } from '@/types/call';
@@ -25,13 +27,7 @@ import type { Problem } from '@/types/problem';
 
 type Data = Parameters<typeof buildDashboard>[0];
 
-/** The road a load takes, in four stops. */
-const ROAD: { label: string; icon: LucideIcon; stages: LoadStage[] }[] = [
-  { label: 'Booking', icon: Handshake, stages: ['found', 'waiting_carrier_ok', 'broker_setup', 'rc_check'] },
-  { label: 'Ready to go', icon: ClipboardCheck, stages: ['booked', 'driver_sheet_sent'] },
-  { label: 'On the road', icon: Truck, stages: ['going_to_pickup', 'loaded', 'in_transit'] },
-  { label: 'Delivered, unpaid', icon: PackageCheck, stages: ['delivered', 'invoiced'] },
-];
+const ON_THE_ROAD: LoadStage[] = ['going_to_pickup', 'loaded', 'in_transit'];
 
 function Todo({ title, icon: Icon, items }: { title: string; icon: LucideIcon; items: DashItem[] }) {
   const urgent = items.some((i) => i.urgent);
@@ -96,23 +92,27 @@ export function DashboardPage() {
   if (error) return <main className="flex-1 p-6 text-sm text-red-700">Could not load the dashboard: {error}</main>;
   if (!data || !now) return <main className="flex-1 p-6 text-sm text-slate-500">Loading today’s work…</main>;
   const d = buildDashboard(data, now, todayLocal());
-  const moving = data.loads.filter((l) => ROAD[2].stages.includes(realStage(l)));
+  const spaceNow = (l: LoadRecord) => spaceOf(l, data.documents.filter((x) => x.ownerType === 'load' && x.ownerId === l.id));
+  const moving = data.loads.filter((l) => ON_THE_ROAD.includes(realStage(l)) && spaceNow(l) === 'move');
 
-  const lists: { title: string; clear: string; icon: LucideIcon; items: DashItem[] }[] = [
-    { title: 'Late steps', clear: 'Late steps', icon: Clock, items: d.lateTasks },
-    { title: 'Open problems', clear: 'Problems', icon: TriangleAlert, items: d.openProblems },
-    { title: 'Check calls due', clear: 'Check calls', icon: PhoneMissed, items: d.noUpdate },
-    { title: 'Pickups in 12 hours', clear: 'Pickups', icon: CalendarClock, items: [...d.pickups.within2, ...d.pickups.within4, ...d.pickups.within12] },
-    { title: 'Call back', clear: 'Call-backs', icon: PhoneCall, items: d.callBacks },
-    { title: 'Carrier must say yes', clear: 'Carrier answers', icon: Handshake, items: d.waitingCarrierOk },
-    { title: 'RCs to check', clear: 'RCs', icon: FileSearch, items: d.rcToCheck },
-    { title: 'POD missing', clear: 'PODs', icon: FileX2, items: d.deliveredNoPod },
-    { title: 'Invoices to send', clear: 'Invoices', icon: ReceiptText, items: d.invoicesNotSent },
-    { title: 'Payments overdue', clear: 'Payments', icon: Receipt, items: d.invoicesOverdue },
-    { title: 'Papers expiring', clear: 'Expiring papers', icon: FileClock, items: d.expiring },
+  const inPaid = (i: DashItem) => data.loads.some((l) => l.id === i.id && spaceNow(l) === 'paid');
+  // Each section keeps its own work. What belongs to no single section is under "Everything else".
+  const lists: { title: string; in: SessionId | null; icon: LucideIcon; items: DashItem[] }[] = [
+    { title: 'Late steps', in: null, icon: Clock, items: d.lateTasks },
+    { title: 'Open problems', in: null, icon: TriangleAlert, items: d.openProblems },
+    { title: 'Check calls due', in: 'move', icon: PhoneMissed, items: d.noUpdate },
+    { title: 'Pickups in 12 hours', in: 'move', icon: CalendarClock, items: [...d.pickups.within2, ...d.pickups.within4, ...d.pickups.within12] },
+    { title: 'Call back', in: 'book', icon: PhoneCall, items: d.callBacks },
+    { title: 'Carrier must say yes', in: 'book', icon: Handshake, items: d.waitingCarrierOk },
+    { title: 'RCs to check', in: 'move', icon: FileSearch, items: d.rcToCheck },
+    { title: 'POD missing', in: 'move', icon: FileX2, items: d.deliveredNoPod.filter((i) => !inPaid(i)) },
+    { title: 'POD missing', in: 'paid', icon: FileX2, items: d.deliveredNoPod.filter(inPaid) },
+    { title: 'Invoices to send', in: 'paid', icon: ReceiptText, items: d.invoicesNotSent },
+    { title: 'Payments overdue', in: 'paid', icon: Receipt, items: d.invoicesOverdue },
+    { title: 'Papers expiring', in: null, icon: FileClock, items: d.expiring },
   ];
-  const todo = lists.filter((l) => l.items.length).sort((a, b) => Number(b.items.some((i) => i.urgent)) - Number(a.items.some((i) => i.urgent)));
-  const clear = lists.filter((l) => !l.items.length);
+  const todo = (space: SessionId | null) => lists.filter((l) => l.in === space && l.items.length).sort((a, b) => Number(b.items.some((i) => i.urgent)) - Number(a.items.some((i) => i.urgent)));
+  const rest = todo(null);
 
   return (
     <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
@@ -124,23 +124,24 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <section aria-label="Where your loads are" className="rounded-xl border border-slate-200 bg-white px-4 py-6 dark:border-slate-800 dark:bg-slate-900">
-        <ol className="relative grid grid-cols-2 gap-y-6 md:grid-cols-4">
-          <li aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-8 hidden h-1 rounded bg-slate-200 md:block dark:bg-slate-700" />
-          {ROAD.map((r) => {
-            const n = data.loads.filter((l) => r.stages.includes(realStage(l))).length;
-            return (
-              <li key={r.label} className="relative">
-                <Link href="/loads" className="mx-auto flex w-fit flex-col items-center gap-2 rounded-xl px-3 text-center hover:text-blue-700 dark:hover:text-blue-300">
-                  <span className={`relative flex h-16 w-16 items-center justify-center rounded-full border-4 border-white dark:border-slate-900 ${n ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400'}`}><r.icon className="h-7 w-7" aria-hidden="true" /></span>
-                  <span className="text-2xl font-bold leading-none tabular-nums">{n}</span>
-                  <span className="text-sm font-medium">{r.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+      <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
+        {SESSIONS.map((x) => {
+          const Icon = SESSION_ICONS[x.id];
+          const n = data.loads.filter((l) => spaceNow(l) === x.id).length;
+          const mine = todo(x.id);
+          return (
+            <section key={x.id} aria-label={x.list} className="flex flex-col gap-3 rounded-xl bg-slate-100 p-3 dark:bg-slate-800/50">
+              <Link href={`/loads/${x.id}`} className="flex items-center gap-4 rounded-lg bg-white p-4 hover:text-blue-700 dark:bg-slate-900 dark:hover:text-blue-300">
+                <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${n ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400'}`}><Icon className="h-7 w-7" aria-hidden="true" /></span>
+                <span className="flex-1 text-lg font-bold">{x.list}</span>
+                <span className="text-3xl font-bold tabular-nums">{n}</span>
+              </Link>
+              {mine.map((l) => <Todo key={l.title} title={l.title} icon={l.icon} items={l.items} />)}
+              {mine.length === 0 && <p className="flex items-center gap-2 px-2 pb-1 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" /> Nothing waiting</p>}
+            </section>
+          );
+        })}
+      </div>
 
       {moving.length > 0 && (
         <section aria-label="Trucks on the road">
@@ -161,16 +162,12 @@ export function DashboardPage() {
         </section>
       )}
 
-      <section aria-label="To do" className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-400">To do</h2>
-        {todo.length > 0 && <div className="grid gap-3 md:grid-cols-2 md:items-start xl:grid-cols-3">{todo.map((l) => <Todo key={l.title} title={l.title} icon={l.icon} items={l.items} />)}</div>}
-        {clear.length > 0 && (
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
-            <li className="font-semibold">Nothing waiting:</li>
-            {clear.map((l) => <li key={l.clear} className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400"><CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />{l.clear}</li>)}
-          </ul>
-        )}
-      </section>
+      {rest.length > 0 && (
+        <section aria-label="Everything else" className="flex flex-col gap-3">
+          <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-400">Everything else</h2>
+          <div className="grid gap-3 md:grid-cols-2 md:items-start xl:grid-cols-3">{rest.map((l) => <Todo key={l.title} title={l.title} icon={l.icon} items={l.items} />)}</div>
+        </section>
+      )}
 
       <section aria-label="This week" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Loads this week" icon={Package} value={String(d.numbers.loadsThisWeek)} about="Booked or later, by pickup date, Monday to Sunday" />

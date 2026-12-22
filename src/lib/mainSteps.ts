@@ -13,7 +13,7 @@ import type { TaskView, Tool, Workflow, WorkflowContext } from '@/lib/loadWorkfl
 import { docState, isUsable } from '@/lib/documents';
 import { bolProblems, checkCallStatus, hasStatus, lastUpdate } from '@/lib/tracking';
 import type { DocType } from '@/types/document';
-import type { LoadFields } from '@/types/loadRecord';
+import type { LoadFields, LoadStage } from '@/types/loadRecord';
 
 export type MainStepId =
   | 'load' | 'route_time' | 'rate' | 'check' | 'call'
@@ -33,11 +33,11 @@ interface MainStepRule {
   papers: DocType[];
 }
 
-/** The three big parts of every load, in order. */
-export const SESSIONS: { id: SessionId; title: string; steps: MainStepId[] }[] = [
-  { id: 'book', title: 'Book the load', steps: ['load', 'route_time', 'rate', 'check', 'call'] },
-  { id: 'move', title: 'Move the load', steps: ['packet', 'rate_con', 'brief', 'pickup', 'bol', 'track', 'delivery'] },
-  { id: 'paid', title: 'Get paid', steps: ['invoice', 'send', 'money', 'close'] },
+/** The three big parts of every load, in order. Each has its own page: `list` is its name in the menu, `stages` the office stages it looks after. */
+export const SESSIONS: { id: SessionId; title: string; list: string; steps: MainStepId[]; stages: LoadStage[] }[] = [
+  { id: 'book', title: 'Book the load', list: 'Book loads', steps: ['load', 'route_time', 'rate', 'check', 'call'], stages: ['found', 'waiting_carrier_ok'] },
+  { id: 'move', title: 'Move the load', list: 'Move loads', steps: ['packet', 'rate_con', 'brief', 'pickup', 'bol', 'track', 'delivery'], stages: ['broker_setup', 'rc_check', 'booked', 'driver_sheet_sent', 'going_to_pickup', 'loaded', 'in_transit'] },
+  { id: 'paid', title: 'Get paid', list: 'Get paid', steps: ['invoice', 'send', 'money', 'close'], stages: ['delivered', 'invoiced', 'paid'] },
 ];
 
 export const MAIN_STEPS: MainStepRule[] = [
@@ -123,6 +123,26 @@ export const stepAfter = (id: MainStepId): MainStepId | null => MAIN_STEPS[MAIN_
 export const currentStep = (steps: Pick<MainStep, 'id' | 'state'>[]): MainStepId | null => steps.find((s) => s.state !== 'done')?.id ?? null;
 
 export const MAIN_MARK = 'main.';
+
+/** The section a load is in, or why it is in none of them. */
+export type LoadSpace = SessionId | 'not_booked' | 'closed';
+
+/**
+ * Every load is in one section at a time. Booking ends with Book, moving ends with the POD
+ * (or when you mark the delivery step as done), getting paid ends when the load is closed.
+ */
+export function spaceOf(load: Pick<LoadFields, 'stage' | 'stageBeforeException' | 'checks' | 'tracking' | 'closing' | 'plan'>, docs: Parameters<typeof docState>[0]): LoadSpace {
+  if (load.closing?.closedAt) return 'closed';
+  if (load.stage === 'cancelled' || load.stage === 'carrier_rejected' || load.plan?.decision?.result === 'not_booked') return 'not_booked';
+  if (load.stage === 'tonu') return 'paid';
+  if (!isBooked(load)) return 'book';
+  const stage = load.stage === 'problem' ? (load.stageBeforeException ?? 'found') : load.stage;
+  const delivered = stage === 'delivered' || hasStatus(load, 'delivered');
+  const done = stage === 'invoiced' || stage === 'paid' || isMarked(load, 'delivery') || (delivered && isUsable(docState(docs, 'pod')));
+  return done ? 'paid' : 'move';
+}
+/** The page to open a load on. A load that is over opens where it ended. */
+export const pageOf = (space: LoadSpace): SessionId => (space === 'closed' ? 'paid' : space === 'not_booked' ? 'book' : space);
 const STEP_OF_TASK = new Map(MAIN_STEPS.flatMap((s) => Object.keys(s.tasks).map((id) => [id, s.id] as const)));
 export const mainStepOf = (taskId: string): MainStepId => STEP_OF_TASK.get(taskId) ?? 'load';
 /** Did someone mark the whole step as done? */

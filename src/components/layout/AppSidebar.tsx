@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { Menu, Truck, X } from 'lucide-react';
-import { NAV_ITEMS, isActivePath } from '@/lib/navigation';
+import { NAV_GROUPS, NAV_ITEMS, isActivePath } from '@/lib/navigation';
 
 /** Left menu on desktop; a top bar with a slide-down menu on small screens. */
 export function AppSidebar() {
@@ -13,29 +13,31 @@ export function AppSidebar() {
 
   const links = (
     <nav aria-label="Main menu" className="flex flex-col gap-1 p-3">
-      {[...NAV_ITEMS].sort((a, b) => Number(Boolean(b.main)) - Number(Boolean(a.main))).map((item, i, all) => {
-        const active = isActivePath(pathname, item.href);
-        const Icon = item.icon;
-        const startsRecords = !item.main && all[i - 1]?.main;
-        return (
-          <Fragment key={item.href}>
-          {startsRecords && <p className="mt-4 px-3 pb-1 text-xs font-medium text-slate-400">Records</p>}
-          <Link
-            href={item.href}
-            onClick={() => setMobileOpen(false)}
-            aria-current={active ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 text-sm ${item.main ? 'py-2.5 font-medium' : 'py-2 font-normal'} transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
-              active
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {item.label}
-          </Link>
-          </Fragment>
-        );
-      })}
+      {NAV_GROUPS.map((group) => (
+        <div key={group.id} role="group" aria-label={group.title ?? 'Start'} className="flex flex-col gap-0.5">
+          {group.title && <p className="mt-3 px-3 text-xs font-medium text-slate-400">{group.title}</p>}
+          {NAV_ITEMS.filter((item) => item.group === group.id).map((item) => {
+            const active = isActivePath(pathname, item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-lg px-3 text-sm py-2 ${item.group === 'records' ? 'font-normal' : 'font-medium'} transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
+                  active
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 
