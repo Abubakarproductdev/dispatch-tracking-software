@@ -214,7 +214,7 @@ export function RouteWeatherPanel({ stops, truckLocation = '', typedLoadedMiles 
         {winter && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm dark:border-sky-900 dark:bg-sky-950/40">
             <Snowflake className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
-            <p><span className="font-semibold">Winter trip.</span> December to February: watch for snow, freezing rain, black ice, mountain passes, strong wind and extreme cold. Check again on the morning the truck leaves.</p>
+            <p><span className="font-semibold">Winter:</span> snow, black ice, mountain passes, wind. Check again the morning the truck leaves.</p>
           </div>
         )}
 
@@ -243,7 +243,9 @@ export function RouteWeatherPanel({ stops, truckLocation = '', typedLoadedMiles 
                   <button type="button" onClick={() => setWaypoints((list) => list.filter((x) => x.id !== w.id))} disabled={waypoints.length <= 1} aria-label={`Remove ${w.label}`} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 text-red-700 disabled:opacity-30 dark:border-slate-700"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                 </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2 pl-9">
+              <details className="mt-1 pl-9" open={w.fixedAt !== null || w.milesToNext !== null || undefined}>
+                <summary className="flex min-h-[36px] w-fit cursor-pointer items-center text-sm font-medium text-blue-700 dark:text-blue-300">+ Time and miles</summary>
+              <div className="mt-1 flex flex-wrap gap-2">
                 <div className="w-56">
                   <label htmlFor={`fixed-${w.id}`} className={label}>Fixed time, your clock (optional)</label>
                   <input id={`fixed-${w.id}`} type="datetime-local" value={w.fixedAt ? toLocalInput(w.fixedAt) : ''} onChange={(e) => update(w.id, { fixedAt: fromLocalInput(e.target.value) })} className={inputClassName} />
@@ -259,13 +261,14 @@ export function RouteWeatherPanel({ stops, truckLocation = '', typedLoadedMiles 
                   </div>
                 )}
               </div>
+              </details>
             </li>
           ))}
         </ol>
         <button type="button" onClick={addVia} className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-dashed border-slate-400 px-3 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
           <Plus className="h-4 w-4" aria-hidden="true" /> Add a city on the way
         </button>
-        <p className="mt-1 text-xs text-slate-500">Enter the route you chose, in order. This app does not plan roads: add the cities the truck drives through so their weather is checked too.</p>
+        <p className="mt-1 text-xs text-slate-500">This app does not plan roads. Add the cities the truck drives through, in order.</p>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="col-span-2">

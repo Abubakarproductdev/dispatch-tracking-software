@@ -392,7 +392,7 @@ export function SectionRequirements({
       {/* Accessorials / Extra Charges */}
       <SectionCard
         title="Accessorials & Extra Charges"
-        subtitle="Record terms discussed on the phone. Only check 'Confirmed in writing' once listed on the written rate confirmation."
+        note="Not agreed until it is in writing." subtitle="Record terms discussed on the phone. Only check 'Confirmed in writing' once listed on the written rate confirmation."
       >
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
           <FileCheck2 className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />

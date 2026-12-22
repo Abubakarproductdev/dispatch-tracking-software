@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
-  Ban, Bed, CalendarX, Check, Clock, Construction, Copy, DoorClosed, Hourglass, PackageMinus, PackageOpen, PackageX,
+  ArrowRight, Ban, Bed, Camera, MessageSquare, Phone, Zap, CalendarX, Check, Clock, Construction, Copy, DoorClosed, Hourglass, PackageMinus, PackageOpen, PackageX,
   PhoneOff, Scale, Siren, Snowflake, Thermometer, Truck, Users, Wrench, CircleX, type LucideIcon,
 } from 'lucide-react';
 import { PageHeader } from '@/components/records/RecordParts';
@@ -16,11 +16,11 @@ const ICONS: Record<SolverIcon, LucideIcon> = {
   ban: Ban, thermo: Thermometer, calendar: CalendarX,
 };
 
-function Part({ n, title, children, tone = 'slate' }: { n: number; title: string; children: React.ReactNode; tone?: 'slate' | 'red' }) {
+function Part({ icon: Icon, title, children, tone = 'slate' }: { icon: LucideIcon; title: string; children: React.ReactNode; tone?: 'slate' | 'red' }) {
   return (
     <section className={`rounded-xl border p-4 ${tone === 'red' ? 'border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/30' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}>
       <h3 className="mb-2 flex items-center gap-2 text-sm font-bold">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs text-white dark:bg-slate-100 dark:text-slate-900">{n}</span>
+        <Icon className={`h-5 w-5 ${tone === 'red' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'}`} aria-hidden="true" />
         {title}
       </h3>
       {children}
@@ -28,7 +28,7 @@ function Part({ n, title, children, tone = 'slate' }: { n: number; title: string
   );
 }
 
-/** Pick what went wrong; get the six parts of what to do. No AI: fixed playbooks. */
+/** Pick what went wrong; get what to do, who to call and what to say. No AI: fixed playbooks. */
 export function ProblemSolver() {
   const params = useSearchParams();
   const loadId = params.get('load');
@@ -41,7 +41,7 @@ export function ProblemSolver() {
 
   return (
     <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-      <PageHeader title="Problem solver" description="Pick what happened. Each playbook says what to do now, who to call, what to say, what proof to keep, and what comes next. Safety and the law always come first." />
+      <PageHeader title="Problem solver" note="Safety and the law always come first." description="Pick what happened. Each playbook says what to do, who to call, what to say and what proof to keep." />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <nav aria-label="Situations" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
           {SITUATIONS.map((x) => {
@@ -74,6 +74,7 @@ export function ProblemSolver() {
             </span>
             <div>
               <h2 className="text-xl font-bold">{s.title}</h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{s.happened}</p>
               {s.urgent && <p className="text-xs font-bold uppercase text-red-700 dark:text-red-300">Safety or legal: act now</p>}
             </div>
             <Link
@@ -84,12 +85,11 @@ export function ProblemSolver() {
             </Link>
           </header>
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-            <Part n={1} title="What happened"><p className="text-sm">{s.happened}</p></Part>
-            <Part n={2} title="Do this right now" tone={s.urgent ? 'red' : 'slate'}>
+            <Part icon={Zap} title="Do now" tone={s.urgent ? 'red' : 'slate'}>
               <ol className="list-decimal pl-5 text-sm">{s.now.map((x) => <li key={x}>{x}</li>)}</ol>
             </Part>
-            <Part n={3} title="Who to contact"><ul className="list-disc pl-5 text-sm">{s.contact.map((x) => <li key={x}>{x}</li>)}</ul></Part>
-            <Part n={4} title="What to say">
+            <Part icon={Phone} title="Call"><ul className="list-disc pl-5 text-sm">{s.contact.map((x) => <li key={x}>{x}</li>)}</ul></Part>
+            <Part icon={MessageSquare} title="Say this">
               <pre className="whitespace-pre-wrap rounded bg-slate-50 p-2 font-sans text-sm dark:bg-slate-950">{message}</pre>
               <button
                 type="button"
@@ -100,8 +100,8 @@ export function ProblemSolver() {
               </button>
               <p className="mt-1 text-xs text-slate-500">Fill in every ___ before you send it.</p>
             </Part>
-            <Part n={5} title="Evidence to keep"><ul className="list-disc pl-5 text-sm">{s.evidence.map((x) => <li key={x}>{x}</li>)}</ul></Part>
-            <Part n={6} title="What comes next"><ul className="list-disc pl-5 text-sm">{s.next.map((x) => <li key={x}>{x}</li>)}</ul></Part>
+            <Part icon={Camera} title="Keep as proof"><ul className="list-disc pl-5 text-sm">{s.evidence.map((x) => <li key={x}>{x}</li>)}</ul></Part>
+            <Part icon={ArrowRight} title="Then"><ul className="list-disc pl-5 text-sm">{s.next.map((x) => <li key={x}>{x}</li>)}</ul></Part>
           </div>
         </article>
       </div>

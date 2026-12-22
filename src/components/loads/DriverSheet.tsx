@@ -81,7 +81,7 @@ export function DriverSheetCard({
   };
 
   return (
-    <SectionCard title="Driver dispatch sheet" subtitle="Everything the driver needs. Carrier pay is never on it.">
+    <SectionCard title="Driver dispatch sheet" subtitle="Carrier pay is never on it.">
       <div className="flex flex-col gap-3 text-sm">
         {state.state === 'not_sent' && <StatusPill tone="slate">Not sent yet</StatusPill>}
         {state.state === 'current' && (

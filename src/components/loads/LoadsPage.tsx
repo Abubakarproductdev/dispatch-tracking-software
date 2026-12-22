@@ -2,16 +2,20 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { PackageSearch, Plus, Search } from 'lucide-react';
+import { Handshake, PackageSearch, Plus, Search, Truck } from 'lucide-react';
 import { PageHeader, StatusPill, matchesSearch } from '@/components/records/RecordParts';
 import { fetchRecords } from '@/lib/api';
 import { withBrokerDefaults } from '@/lib/brokers';
 import { formatCurrency } from '@/lib/calculations';
-import { EXCEPTION_STAGES, LOAD_STAGES, routeSummary, stageLabel, withLoadDefaults } from '@/lib/loads';
-import { getNextAction, isExceptionStage, stopTimeText } from '@/lib/loadStages';
+import { EXCEPTION_STAGES, LOAD_STAGES, stageLabel, withLoadDefaults } from '@/lib/loads';
+import { isExceptionStage, stopTimeText } from '@/lib/loadStages';
 import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
 import { invoiceState } from '@/lib/invoices';
-import { WORKFLOW, stepOfStage } from '@/lib/loadWorkflow';
+import { getWorkflow } from '@/lib/loadWorkflow';
+import { getMainSteps } from '@/lib/mainSteps';
+import { useNow } from '@/components/ui/useNow';
+import { RoadLine } from './TrackDriver';
+import { STATE_LOOK, STEP_ICONS } from './visuals';
 import { blockingProblems } from '@/lib/problems';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
@@ -38,6 +42,7 @@ export function LoadsPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StageFilter>('active');
+  const now = useNow();
 
   useEffect(() => {
     Promise.all([fetchRecords<LoadRecord>('loads'), fetchRecords<Broker>('brokers'), fetchRecords<Driver>('drivers'), fetchRecords<Carrier>('carriers'), fetchRecords<DocumentRecord>('documents'), fetchRecords<Invoice>('invoices'), fetchRecords<Problem>('problems')])
@@ -61,28 +66,26 @@ export function LoadsPage() {
         const invoice = other.invoices.find((i) => i.loadId === load.id);
         const sheet = load.driverSheet;
         const lastSheet = sheet?.versions.at(-1);
-        const next = getNextAction({
+        const x = {
           load,
+          now,
           broker: broker ? withBrokerDefaults(broker) : null,
           carrier: ready ? { status: ready.status, summary: readinessSummary(ready) } : null,
           otherLoads: (loads ?? []).filter((l) => l.id !== load.id),
-          sheet: !lastSheet ? 'not_sent' : sheet?.acknowledgedVersion === lastSheet.version ? 'acknowledged' : 'sent',
+          sheet: !lastSheet ? ('not_sent' as const) : sheet?.acknowledgedVersion === lastSheet.version ? ('acknowledged' as const) : ('sent' as const),
           docs: other.docs.filter((d) => d.ownerType === 'load' && d.ownerId === load.id),
           invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null,
           blockingProblems: blockingProblems(other.problems.filter((p) => p.loadId === load.id)),
           freightProblemResolved: other.problems.some((p) => p.loadId === load.id && p.type === 'weight_differs' && p.status === 'closed'),
-        });
-        const step = stepOfStage(load);
+        };
         return {
           load,
           driverName: driver?.name ?? '',
-          pickupText: pickup ? stopTimeText(pickup) : 'Unknown',
-          step: isExceptionStage(load.stage) || load.stage === 'paid' ? '' : `Step ${step.id} of ${WORKFLOW.length}: ${step.title}`,
-          nextText: next.missing[0] ? `${next.missing[0].isProblem ? 'Sort out' : 'To do'}: ${next.missing[0].label}` : (next.canMoveTo ? 'This step is done. Open it to go on.' : next.text),
-          more: next.missing.length - 1,
+          pickupText: pickup?.date ? stopTimeText(pickup) : 'No pickup date',
+          steps: getMainSteps(x, getWorkflow(x)),
         };
       }),
-    [loads, brokers, drivers, other]
+    [loads, brokers, drivers, other, now]
   );
 
   const counts = useMemo(() => {
@@ -128,10 +131,9 @@ export function LoadsPage() {
     <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-4 py-6 sm:px-6">
       <PageHeader
         title="Loads"
-        description="Every load, and what to do next."
         action={
           <Link href="/loads/new" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">
-            <Plus className="h-4 w-4" aria-hidden="true" /> New load booked on phone
+            <Plus className="h-4 w-4" aria-hidden="true" /> Add a load
           </Link>
         }
       />
@@ -165,7 +167,7 @@ export function LoadsPage() {
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <PackageSearch className="h-8 w-8 text-slate-400" aria-hidden="true" />
             <p className="font-semibold">No loads yet</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Press <strong>New load booked on phone</strong>. The app then shows you every step, up to the payment.</p>
+            <Link href="/loads/new" className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Add your first load</Link>
           </div>
         ) : shown.length === 0 ? (
           <div className="flex flex-col items-start gap-2 p-6 text-sm text-slate-500">
@@ -175,50 +177,39 @@ export function LoadsPage() {
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <tr className="border-b border-slate-200 dark:border-slate-800">
-                  <th className="px-4 py-2 font-semibold">Load #</th>
-                  <th className="px-4 py-2 font-semibold">Stage</th>
-                  <th className="px-4 py-2 font-semibold">Next action</th>
-                  <th className="px-4 py-2 font-semibold">Broker</th>
-                  <th className="px-4 py-2 font-semibold">Carrier / truck / driver</th>
-                  <th className="px-4 py-2 font-semibold">Route & pickup</th>
-                  <th className="px-4 py-2 text-right font-semibold">Rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map(({ load, driverName, pickupText, step, nextText, more }) => (
-                  <tr key={load.id} className="border-b border-slate-100 align-top last:border-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
-                    <td className="px-4 py-3">
-                      <Link href={`/loads/${load.id}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">
-                        {load.brokerLoadNumber || 'No load # yet'}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3"><StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill></td>
-                    <td className="max-w-[280px] px-4 py-3 text-slate-700 dark:text-slate-300">
-                      {step && <span className="block font-semibold">{step}</span>}
-                      {nextText}
-                      {more > 0 && <span className="block text-xs text-slate-500">+{more} more to do</span>}
-                    </td>
-                    <td className="px-4 py-3">{load.brokerName || 'Unknown'}</td>
-                    <td className="px-4 py-3">
-                      {load.carrierName || 'Not linked'}
-                      <span className="block text-xs text-slate-500 dark:text-slate-400">
-                        {[load.truckLabel, driverName || 'no driver yet'].filter(Boolean).join(' · ')}
+          <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+            {shown.map(({ load, driverName, pickupText, steps }) => {
+              const late = steps.reduce((n, x) => n + x.late, 0);
+              const done = steps.filter((x) => x.state === 'done').length;
+              return (
+                <li key={load.id}>
+                  <Link href={`/loads/${load.id}`} className="grid gap-x-8 gap-y-4 p-4 hover:bg-slate-50 lg:grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_auto] lg:items-center dark:hover:bg-slate-800/50">
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <span className="flex flex-wrap items-center gap-2"><span className="text-lg font-bold">{load.brokerLoadNumber || 'No number yet'}</span><StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill></span>
+                      <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+                        <span className="inline-flex items-center gap-1.5"><Handshake className="h-4 w-4 text-slate-400" aria-hidden="true" />{load.brokerName || 'No broker'}</span>
+                        <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-slate-400" aria-hidden="true" />{[load.carrierName, driverName].filter(Boolean).join(', ') || 'No truck'}</span>
+                        <span className="font-semibold tabular-nums">{formatCurrency(load.call.rate.brokerBaseRate)}</span>
                       </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {routeSummary(load.call)}
-                      <span className="block text-xs text-slate-500 dark:text-slate-400">Pickup: {pickupText}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatCurrency(load.call.rate.brokerBaseRate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                    <div>
+                      <RoadLine load={load} compact />
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{pickupText}</p>
+                    </div>
+                    <div className="flex flex-col gap-1.5 lg:items-end">
+                      <span className="flex flex-wrap gap-1" aria-hidden="true">
+                        {steps.map((x) => {
+                          const Icon = STEP_ICONS[x.id];
+                          return <span key={x.id} title={`${x.title}: ${STATE_LOOK[x.state].word}`} className={`flex h-7 w-7 items-center justify-center rounded-md ${x.state === 'late' ? 'bg-red-600 text-white' : x.state === 'open' ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500' : STATE_LOOK[x.state].tile}`}><Icon className="h-4 w-4" /></span>;
+                        })}
+                      </span>
+                      <span className="text-sm text-slate-500 dark:text-slate-400">{late > 0 && <strong className="text-red-700 dark:text-red-400">{late} late · </strong>}{done} of {steps.length} steps done</span>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </main>

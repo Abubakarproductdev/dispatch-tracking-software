@@ -119,7 +119,7 @@ export function SectionBrokerLoad({
       {/* Broker Details */}
       <SectionCard
         title="Broker Details & Authority Check"
-        subtitle="Broker company name and manual verification are required before booking."
+        note="Check the broker yourself before booking."
         rightSlot={
           <a
             href="https://li-public.fmcsa.dot.gov/LIVIEW/pkg_menu.prc_menu"

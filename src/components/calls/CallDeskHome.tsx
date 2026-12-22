@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Handshake, Truck } from 'lucide-react';
 import { MyDetails } from './MyDetails';
 
 export const choiceClass =
@@ -18,8 +19,8 @@ export function CallDeskHome() {
         <>
           <h1 className="mb-6 text-2xl font-semibold">Who are you calling?</h1>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Link href="/call-desk/carriers" className={choiceClass}>Carrier</Link>
-            <Link href="/call-desk/brokers" className={choiceClass}>Broker</Link>
+            <Link href="/call-desk/carriers" className={`${choiceClass} flex-col gap-3`}><Truck className="h-10 w-10 text-blue-600 dark:text-blue-400" aria-hidden="true" />Carrier</Link>
+            <Link href="/call-desk/brokers" className={`${choiceClass} flex-col gap-3`}><Handshake className="h-10 w-10 text-blue-600 dark:text-blue-400" aria-hidden="true" />Broker</Link>
           </div>
           <button type="button" onClick={() => setEditing(true)} className="mt-6 min-h-[44px] text-sm font-medium text-slate-600 hover:underline dark:text-slate-400">
             My details

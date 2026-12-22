@@ -30,7 +30,7 @@ export const SITUATIONS: Situation[] = [
     contact: ['Broker (ask them to call the facility)', 'Facility, only if the broker says so'],
     say: 'Hi, load {load}: the driver is running late because of ___. New ETA is ___. Can you ask the facility to keep the appointment or give a new time? I will update you at ___.',
     evidence: ['Time you warned the broker', 'Driver’s location and ETA at that time'],
-    next: ['Get the new appointment in writing.', 'Update the ETA on the Progress tab.', 'If the facility refuses, see “Missed appointment”.'],
+    next: ['Get the new appointment in writing.', 'Update the ETA under Track the driver.', 'If the facility refuses, see “Missed appointment”.'],
   },
   {
     id: 'breakdown', title: 'Truck breakdown', icon: 'wrench', urgent: true, logAs: 'breakdown',
@@ -66,7 +66,7 @@ export const SITUATIONS: Situation[] = [
     contact: ['Driver', 'Broker'],
     say: 'Hi, load {load}: ___ is closed near ___. We are taking a detour; new ETA ___.',
     evidence: ['Driver’s report and time', 'Screenshot of the 511 notice'],
-    next: ['Update the ETA on the Progress tab.', 'Tell the broker if the appointment must move.'],
+    next: ['Update the ETA under Track the driver.', 'Tell the broker if the appointment must move.'],
   },
   {
     id: 'out_of_hours', title: 'Driver out of hours', icon: 'bed', urgent: true, logAs: 'hos',
@@ -93,7 +93,7 @@ export const SITUATIONS: Situation[] = [
     contact: ['Broker', 'Shipper'],
     say: 'Hi, load {load}: driver checked in at ___ for the ___ appointment. Shipper says it is not ready until ___. Please confirm detention after free time in writing.',
     evidence: ['Check-in time', 'Shipper’s ready time', 'Signed in/out times on the BOL'],
-    next: ['If it rolls to tomorrow, ask for layover in writing.', 'Record arrival and departure on the Progress tab.'],
+    next: ['If it rolls to tomorrow, ask for layover in writing.', 'Record arrival and departure under Track the driver.'],
   },
   {
     id: 'broker_silent', title: 'Broker not answering', icon: 'phone', urgent: false, logAs: 'broker_silent',
@@ -138,12 +138,12 @@ export const SITUATIONS: Situation[] = [
     contact: ['Broker', 'Driver', 'Carrier owner'],
     say: 'Hi, load {load}: we got your cancellation at ___. The truck was already ___ (dispatched / at the shipper). Please confirm TONU of $___ in writing.',
     evidence: ['Cancellation message', 'Driver location and time when cancelled'],
-    next: ['Change the stage to Cancelled or TONU on the Steps tab.', 'Find the truck a new load.'],
+    next: ['Change the stage to Cancelled or TONU under Details.', 'Find the truck a new load.'],
   },
   {
     id: 'detention', title: 'Detention', icon: 'hourglass', urgent: false, logAs: 'detention',
     happened: 'The truck waits past the free time at a stop.',
-    now: ['Record arrival time on the Progress tab.', 'Tell the broker BEFORE free time runs out.', 'Driver gets in/out times written on the BOL.'],
+    now: ['Record arrival time under Track the driver.', 'Tell the broker BEFORE free time runs out.', 'Driver gets in/out times written on the BOL.'],
     contact: ['Broker'],
     say: 'Hi, load {load}: driver checked in at ___ for the ___ appointment, still waiting. Free time ends at ___. Please confirm detention at $___/hour in writing.',
     evidence: ['Arrival and departure times', 'Signed in/out times on the BOL', 'Your message to the broker before free time ended'],

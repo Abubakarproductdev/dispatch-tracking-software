@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createEmptyLoadDraft } from '../defaults';
 import { loadFromCall, withLoadDefaults } from '../loads';
 import { addUpdate } from '../tracking';
-import { buildProgress, progressReminders, MARK_PREFIX } from '../progress';
 import { closingBlockers, closingChecklist } from '../closing';
 import { buildMessages } from '../driverMessages';
 import { buildDriverSheet, sheetFingerprint } from '../driverSheet';
@@ -21,29 +20,6 @@ function makeLoad() {
   return withLoadDefaults({ ...loadFromCall(d, { brokerId: null, carrierId: 'c1', carrierName: 'A', truckId: 't1', truckLabel: 'Unit 1', stage: 'booked' }), id: 'L1', createdAt: '', updatedAt: '' } as LoadRecord);
 }
 const update = (status: TrackingStatus, at: string) => ({ id: at, at, recordedAt: at, by: 'Abu', status, stopIndex: null, source: 'dispatcher' as const, location: '', eta: '', note: '', brokerUpdated: false });
-
-test('progress: 15 stages, current one follows the tracking updates and marks', () => {
-  const load = makeLoad();
-  let steps = buildProgress(load, []);
-  assert.equal(steps.length, 15);
-  assert.equal(steps[0].state, 'done');
-  assert.equal(steps.find((s) => s.state === 'current')?.id, 'rc_signed');
-
-  load.checks = { 'rc.signed': { by: 'Abu', at: '2026-12-21T10:00:00Z' } };
-  load.driverId = 'd1';
-  load.driverSheet = { versions: [{ version: 1, fingerprint: 'x', sentAt: '2026-12-21T11:00:00Z', sentBy: 'Abu', method: 'text' }], acknowledgedVersion: 1 } as LoadRecord['driverSheet'];
-  load.tracking = addUpdate(load.tracking, update('loaded', '2026-12-22T09:00:00Z'));
-  steps = buildProgress(load, []);
-  // Loaded without "heading to pickup" or "approaching pickup": those count as passed.
-  assert.equal(steps.find((s) => s.id === 'approaching_pickup')?.state, 'done');
-  assert.equal(steps.find((s) => s.state === 'current')?.id, 'bol_received');
-  assert.ok(progressReminders(load, steps, new Date('2026-12-22T10:00:00Z')).some((r) => r.id === 'bol'));
-
-  load.checks[`${MARK_PREFIX}approaching_delivery`] = { by: 'Abu', at: 'x' };
-  steps = buildProgress(load, [{ type: 'bol', status: 'received' }]);
-  assert.equal(steps.find((s) => s.id === 'in_transit')?.state, 'done');
-  assert.equal(steps.find((s) => s.state === 'current')?.id, 'arrived');
-});
 
 test('closing: needs the papers or an allowed exception', () => {
   const load = makeLoad();

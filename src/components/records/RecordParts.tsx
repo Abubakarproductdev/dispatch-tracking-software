@@ -1,11 +1,11 @@
 'use client';
 
 /** Shared pieces for "list + form" pages: the list panel, save bar, change history and form fields. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { OwnerFiles } from '@/components/documents/OwnerFiles';
 import type { DocOwnerType } from '@/types/document';
 import { CircleCheck, Plus, Search, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { FieldLabel, inputClassName, parseNumericInput, preventEnterSubmit } from '@/components/ui/Controls';
+import { FieldLabel, InfoButton, inputClassName, parseNumericInput, preventEnterSubmit } from '@/components/ui/Controls';
 import type { ActivityEntry, DbRecord } from '@/lib/db';
 import type { RecordEditor } from './useRecordEditor';
 
@@ -13,12 +13,17 @@ import type { RecordEditor } from './useRecordEditor';
 // Page header
 // ---------------------------------------------------------------------------
 
-export function PageHeader({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+export function PageHeader({ title, description, note, action }: { title: string; description?: string; /** Always visible. */ note?: string; action?: ReactNode }) {
+  const [showInfo, setShowInfo] = useState(false);
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{description}</p>
+        <div className="flex items-center gap-1">
+          <h1 className="text-2xl font-semibold">{title}</h1>
+          {description && <InfoButton open={showInfo} onToggle={() => setShowInfo((v) => !v)} about={title} />}
+        </div>
+        {note && <p className="text-sm text-slate-600 dark:text-slate-400">{note}</p>}
+        {description && showInfo && <p className="mt-1 max-w-prose text-sm text-slate-600 dark:text-slate-400">{description}</p>}
       </div>
       {action}
     </div>

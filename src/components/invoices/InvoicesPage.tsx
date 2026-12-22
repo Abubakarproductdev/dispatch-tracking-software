@@ -50,7 +50,7 @@ export function InvoicesPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-      <PageHeader title="Invoices" description={`Make and send invoices from each Load page. Money still owed on sent invoices: ${formatCurrency(owed)}.`} />
+      <PageHeader title="Invoices" note={`Owed to you: ${formatCurrency(owed)}`} description="Make and send an invoice on the load itself, under Get paid." />
       {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
 
       {notInvoiced.length > 0 && (
@@ -106,7 +106,7 @@ export function InvoicesPage() {
             ) : shown.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
-                  No invoices here. Invoices are made on the Load page once a load is delivered.
+                  No invoices here.
                 </td>
               </tr>
             ) : (
