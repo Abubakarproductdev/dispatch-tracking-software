@@ -2,32 +2,38 @@
 
 import { useState } from 'react';
 import {
-  AppWindow, BadgeCheck, Banknote, CalendarClock, Check, ClipboardList, CloudSun, Copy, FileCheck2, FileDown, FilePenLine, FileSearch, FolderOpen, Handshake,
-  Hash, IdCard, MapPin, MessageSquare, MessageSquareReply, Navigation, Package, PackageCheck, PackageOpen, PenLine, Phone, Radar, Receipt, RefreshCw, Scale, Send,
-  ShieldCheck, Signature, SquareParking, Stamp, Timer, Truck, Undo2, UserRound, Wallet, type LucideIcon,
+  AppWindow, BadgeCheck, Banknote, CalendarClock, Check, ClipboardList, CloudSun, Copy, CreditCard, FileCheck2, FileDown, FilePenLine, FileSearch, FolderCheck, FolderOpen, Gauge, Handshake,
+  Hash, IdCard, MapPin, MessageSquareReply, Navigation, Package, PackageCheck, PackageOpen, PenLine, Phone, Radar, Receipt, RefreshCw, Route, Scale, Search, Send,
+  ShieldCheck, Signature, SquareParking, Stamp, ThumbsUp, Timer, Truck, Undo2, UserRound, Wallet, type LucideIcon,
 } from 'lucide-react';
-import type { MainStep, MainStepId } from '@/lib/mainSteps';
+import type { MainStep, MainStepId, SessionId } from '@/lib/mainSteps';
+
+export const SESSION_ICONS: Record<SessionId, LucideIcon> = { book: Handshake, move: Truck, paid: Wallet };
 
 export const STEP_ICONS: Record<MainStepId, LucideIcon> = {
-  load: Package, truck: Truck, packet: FolderOpen, rc: FileDown,
-  sign: Signature, brief: ClipboardList, route: CloudSun, bol: PackageOpen,
-  track: Radar, broker: Phone, delivery: PackageCheck, pay: Banknote,
+  load: Package, route_time: Route, rate: Gauge, check: ShieldCheck, call: Phone,
+  packet: FolderOpen, rate_con: Signature, brief: ClipboardList, pickup: Truck, bol: PackageOpen, track: Radar, delivery: PackageCheck,
+  invoice: Receipt, send: Send, money: Banknote, close: FolderCheck,
 };
 
 /** How each step is done, as three or four small pictures. */
 export const STEP_HOW: Record<MainStepId, [LucideIcon, string][]> = {
-  load: [[Handshake, 'Ask the broker'], [ShieldCheck, 'Check on FMCSA'], [Hash, 'Write it down'], [Scale, 'Does it fit?']],
-  truck: [[Truck, 'Pick truck'], [UserRound, 'Pick driver'], [Phone, 'Call carrier'], [Check, 'Get a yes']],
+  load: [[MapPin, 'From and to'], [CalendarClock, 'Dates and times'], [Scale, 'Weight and freight'], [Truck, 'Pick the truck']],
+  route_time: [[Timer, 'Enough time?'], [Route, 'Best way'], [CloudSun, 'Weather']],
+  rate: [[Gauge, 'Pay per mile'], [Wallet, 'Profit'], [Search, 'What the lane pays'], [RefreshCw, 'Next load there?']],
+  check: [[IdCard, 'MC active'], [ShieldCheck, 'Bond'], [CreditCard, 'Pays on time']],
+  call: [[Phone, 'Call the broker'], [FilePenLine, 'Write the terms'], [UserRound, 'Ask the driver'], [ThumbsUp, 'Book or not']],
   packet: [[FileDown, 'Broker sends it'], [FilePenLine, 'Fill it in'], [IdCard, 'Add W-9, insurance, MC'], [Send, 'Send back']],
-  rc: [[MessageSquare, 'Ask the broker'], [FileDown, 'Save the file'], [FileSearch, 'Check every line']],
-  sign: [[FileSearch, 'Read it'], [PenLine, 'Carrier signs'], [Send, 'Send to broker'], [FolderOpen, 'Save the copy']],
-  brief: [[Hash, 'Get pickup number'], [ClipboardList, 'Send the sheet'], [MessageSquareReply, 'Driver says OK']],
-  route: [[MapPin, 'Add the cities'], [CloudSun, 'See the weather'], [SquareParking, 'Plan parking']],
-  bol: [[UserRound, 'Driver checks in'], [PackageOpen, 'Count freight'], [FileCheck2, 'Photo of BOL'], [Stamp, 'Write the seal']],
-  track: [[Phone, 'Ask the driver'], [MapPin, 'Type the place'], [Timer, 'Type the ETA'], [Handshake, 'Tell the broker']],
-  broker: [[MapPin, 'Where is the truck?'], [Timer, 'What ETA?'], [Phone, 'Call or text'], [Check, 'Mark as told']],
+  rate_con: [[FileDown, 'Broker sends it'], [FileSearch, 'Check every line'], [PenLine, 'Carrier signs'], [Send, 'Send back']],
+  brief: [[Hash, 'Pickup number'], [ClipboardList, 'Send the sheet'], [MessageSquareReply, 'Driver says OK']],
+  pickup: [[Truck, 'Driver leaves'], [Phone, '15 min before: call broker'], [MapPin, 'Check in']],
+  bol: [[PackageOpen, 'Count freight'], [FileCheck2, 'Photo of BOL'], [Stamp, 'Write the seal'], [Handshake, 'Tell the broker']],
+  track: [[Phone, 'Ask the driver'], [MapPin, 'Type the place'], [Handshake, 'Tell the broker'], [SquareParking, 'Plan parking']],
   delivery: [[MapPin, 'Arrive'], [PackageCheck, 'Unload'], [Signature, 'POD signed'], [FileCheck2, 'Photo of POD']],
-  pay: [[FolderOpen, 'RC + BOL + POD'], [Receipt, 'Make invoice'], [Send, 'Send it'], [Wallet, 'Get paid']],
+  invoice: [[Wallet, 'Who pays?'], [Receipt, 'Make the invoice']],
+  send: [[FolderOpen, 'RC + BOL + POD'], [Send, 'Send it'], [BadgeCheck, 'Ask if accepted']],
+  money: [[CalendarClock, 'Wait for the date'], [Banknote, 'Money arrives'], [Scale, 'Compare with invoice']],
+  close: [[FolderCheck, 'All papers saved'], [Check, 'Close the load'], [Package, 'Next load']],
 };
 
 export const QUESTION_ICONS = { where: Navigation, when: CalendarClock, hours: Timer, ok: BadgeCheck, app: AppWindow, again: RefreshCw, undo: Undo2 };

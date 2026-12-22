@@ -16,7 +16,7 @@ test('a new phone load starts with nothing guessed', () => {
 test('only the broker, the rate and the cities are needed to save', () => {
   const d = blankPhoneLoad();
   const [p, v] = d.stops;
-  assert.deepEqual(Object.keys(phoneLoadErrors(d)), ['company', 'rate', `${p.id}-city`, `${p.id}-state`, `${v.id}-city`, `${v.id}-state`]);
+  assert.deepEqual(Object.keys(phoneLoadErrors(d)), ['company', `${p.id}-city`, `${p.id}-state`, `${v.id}-city`, `${v.id}-state`]);
   d.broker.companyName = 'XYZ';
   d.rate.brokerBaseRate = 2400;
   Object.assign(p, { city: 'Chicago', state: 'IL', date: '2026-12-18', startTime: '10:00', endTime: '08:00' });

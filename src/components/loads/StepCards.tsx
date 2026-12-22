@@ -10,6 +10,7 @@ import { PACKET_ITEM_LABELS, PACKET_STATUS_LABELS, getCarrierSetup } from '@/lib
 import { lateMessage, planTrip } from '@/lib/hos';
 import { hasStatus } from '@/lib/tracking';
 import type { Broker, PacketStatus } from '@/types/broker';
+import { Choice, cardClass } from './fields';
 import type { HosReport, LoadRecord } from '@/types/loadRecord';
 
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950';
@@ -140,7 +141,23 @@ export function HoursCard({ load, yourName, busy, onSave }: { load: LoadRecord; 
 }
 
 /** Where the carrier's setup with this broker stands. */
-export function PacketCard({ load, broker, busy, yourName, onStatus }: { load: LoadRecord; broker: Broker | null; busy: boolean; yourName: string; onStatus: (status: PacketStatus) => void }) {
+export function PacketCard({ load, broker, busy, yourName, onStatus, onNeeded }: { load: LoadRecord; broker: Broker | null; busy: boolean; yourName: string; onStatus: (status: PacketStatus) => void; onNeeded: (needed: 'yes' | 'no') => void }) {
+  const needed = load.call.terms?.packetRequired ?? 'unknown';
+  const approved = Boolean(broker && load.carrierId && getCarrierSetup(broker, load.carrierId).status === 'approved');
+  return (
+    <>
+      {!approved && (
+        <section className={cardClass}>
+          <Choice label="Did the broker send a carrier packet?" value={needed === 'unknown' ? null : needed} disabled={busy || !yourName.trim()} options={[{ value: 'yes', label: 'Yes, fill it in' }, { value: 'no', label: 'No packet needed' }]} onChange={onNeeded} />
+          {needed === 'no' && <p className="mt-3 font-semibold text-emerald-700 dark:text-emerald-400">Nothing to do here. Go on to the rate confirmation.</p>}
+        </section>
+      )}
+      {needed !== 'no' && <PacketStatusCard load={load} broker={broker} busy={busy} yourName={yourName} onStatus={onStatus} />}
+    </>
+  );
+}
+
+function PacketStatusCard({ load, broker, busy, yourName, onStatus }: { load: LoadRecord; broker: Broker | null; busy: boolean; yourName: string; onStatus: (status: PacketStatus) => void }) {
   if (!broker || !load.carrierId) {
     return (
       <SectionCard title="Carrier packet with this broker">

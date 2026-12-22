@@ -155,9 +155,13 @@ export function stageIndex(stage: LoadStage): number {
   return LOAD_STAGES.findIndex((s) => s.id === stage);
 }
 
-export function isTruckBusy(load: Pick<LoadFields, 'stage' | 'stageBeforeException'>): boolean {
+const BEFORE_RC: LoadStage[] = ['found', 'waiting_carrier_ok', 'broker_setup', 'rc_check'];
+
+/** Busy from the moment Book is pressed, not only once the RC is signed. */
+export function isTruckBusy(load: Pick<LoadFields, 'stage' | 'stageBeforeException'> & { plan?: LoadFields['plan'] }): boolean {
   const stage = load.stage === 'problem' ? load.stageBeforeException : load.stage;
-  return stage !== null && BUSY_STAGES.includes(stage);
+  if (stage === null) return false;
+  return BUSY_STAGES.includes(stage) || (BEFORE_RC.includes(stage) && load.plan?.decision?.result === 'booked');
 }
 
 /** UTC milliseconds for a local date + time in a time zone. */
@@ -238,7 +242,7 @@ export function getBookingBlockers(ctx: BookingContext): Blocker[] {
   if (approval.state === 'stale') blockers.push({ id: 'block.approval', text: `Changed since the carrier approved (${approval.changes.join(', ')}): get the carrier’s OK again` });
 
   if (!load.brokerId || !ctx.broker) blockers.push({ id: 'block.packet', text: 'Broker not saved on the Brokers page' });
-  else if (load.carrierId) {
+  else if (load.carrierId && load.call.terms?.packetRequired !== 'no') {
     const status = getCarrierSetup(ctx.broker, load.carrierId).status;
     if (status !== 'approved') blockers.push({ id: 'block.packet', text: `Broker has not approved this carrier’s setup packet (now: ${PACKET_STATUS_LABELS[status]})` });
   }

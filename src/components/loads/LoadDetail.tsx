@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, Fragment, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, Fragment, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Building2, CalendarCheck, CalendarClock, CloudSun, DollarSign, FileText, Handshake, Info, LayoutGrid, LifeBuoy, Mail, MessageSquare, MessageSquarePlus, Package, Pencil, PhoneCall, Route, ShieldCheck, Truck as TruckIcon, UserRound, Weight, type LucideIcon } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
@@ -10,7 +10,9 @@ import { fetchActivity, fetchRecord, fetchRecords, saveChanges, saveNewRecord } 
 import { emptyDriverFields } from '@/lib/fleet';
 import type { ActivityEntry } from '@/lib/db';
 import { withBrokerDefaults } from '@/lib/brokers';
-import { carrierDecisionFields, stageIndex as bookingStageIndex } from '@/lib/booking';
+import { carrierDecisionFields, findTruckConflicts, materialTerms, stageIndex as bookingStageIndex } from '@/lib/booking';
+import { bookGate, emptyPlan, isBooked } from '@/lib/deal';
+import { emptyTerms } from '@/lib/calls/brokerFields';
 import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
 import { calculateLoadRate, formatCurrency, formatRatePerMile } from '@/lib/calculations';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
@@ -21,9 +23,12 @@ import { loadDispatcherName, saveDispatcherName } from '@/lib/storage';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
 import type { Driver, Truck } from '@/types/fleet';
-import type { LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus } from '@/types/loadRecord';
+import type { CallDetails, CarrierApproval, LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
-import { CarrierOkCard, RcCheckCard } from './BookingCards';
+import { RcCheckCard } from './BookingCards';
+import { BrokerVetCard, RateCard, RouteTimeCard, type Draft } from './BookCards';
+import { DealCard, type DriverAnswer } from './DealCard';
+import { NextLoadCard, PayToCard } from './PaidCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
 import { BolCheckForm } from './TrackingCard';
 import { TRACKING_STATUSES, emptyTracking } from '@/lib/tracking';
@@ -44,9 +49,9 @@ import { sheetState } from '@/lib/driverSheet';
 import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard } from './LoadSidePanel';
 import { Papers, StageBar, StepBoard, StepScreen, type TaskActions } from './StepBoard';
-import { DriverTexts, RoadLine, TrackDriver, UpdateBroker } from './TrackDriver';
-import { MAIN_MARK, getMainSteps, type MainStepId } from '@/lib/mainSteps';
-import { newsTask } from '@/lib/driverMessages';
+import { DriverTexts, OnTheRoad, RoadLine } from './TrackDriver';
+import { MAIN_MARK, TRIP_STATUSES, getMainSteps, type MainStepId, type TripStep } from '@/lib/mainSteps';
+import { newsTask, type BrokerNews } from '@/lib/driverMessages';
 import { HoursCard, PacketCard } from './StepCards';
 import { BookingCheckCard } from './BookingCheckCard';
 import { bookingCheckBlockers, buildBookingCheck } from '@/lib/bookingCheck';
@@ -114,7 +119,7 @@ function LoadFacts({ load }: { load: LoadRecord }) {
   ];
   return (
     <section aria-label="Load facts" className="flex flex-col gap-3">
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
         {facts.map(([Icon, label, value]) => {
           const known = value && value !== 'Unknown';
           return (
@@ -159,6 +164,13 @@ export function LoadDetail({ id }: { id: string }) {
   const [routeOpened, setRouteOpened] = useState(false);
   /** null = the board with all steps. */
   const [openStep, setOpenStep] = useState<MainStepId | null>(null);
+  // The board comes back at the session of the step that was open last.
+  const [lastStep, setLastStep] = useState<MainStepId | null>(null);
+  /** Typed in the open step but not saved yet. */
+  const unsaved = useRef<Draft | null>(null);
+  const keepDraft = useCallback((d: Draft | null) => {
+    unsaved.current = d;
+  }, []);
   const now = useNow();
 
   useEffect(() => {
@@ -239,21 +251,22 @@ export function LoadDetail({ id }: { id: string }) {
     () => (load ? sheetForLoad(load, carrierRecord, drivers.find((d) => d.id === load.driverId), yourName, dispatcherPhone) : null),
     [load, carrierRecord, drivers, yourName, dispatcherPhone]
   );
-  const checkItems = useMemo(
-    () =>
-      load && now
+  const itemsFor = useCallback(
+    (l: LoadRecord) =>
+      now
         ? buildBookingCheck({
-            load,
+            load: l,
             carrier: carrierRecord ? withCarrierDefaults(carrierRecord) : null,
             broker: broker ? withBrokerDefaults(broker) : null,
-            truck: trucks.find((t) => t.id === load.truckId) ?? null,
-            driver: drivers.find((d) => d.id === load.driverId) ?? null,
+            truck: trucks.find((t) => t.id === l.truckId) ?? null,
+            driver: drivers.find((d) => d.id === l.driverId) ?? null,
             today: todayLocal(),
             now,
           })
         : [],
-    [load, carrierRecord, broker, trucks, drivers, now]
+    [carrierRecord, broker, trucks, drivers, now]
   );
+  const checkItems = useMemo(() => (load ? itemsFor(load) : []), [load, itemsFor]);
   const ctx = useMemo(() => {
     if (!load || !sheet) return null;
     const st = sheetState(load, sheet);
@@ -268,8 +281,9 @@ export function LoadDetail({ id }: { id: string }) {
       invoice: invoiceForLoad ? { state: invoiceState(invoiceForLoad), dueDate: invoiceForLoad.dueDate } : null,
       freightProblemResolved: problems.some((p) => p.type === 'weight_differs' && p.status === 'closed'),
       bookingCheck: bookingCheckBlockers(checkItems),
+      payTo: carrierRecord?.usesFactoring === 'yes' ? ('factoring' as const) : carrierRecord?.usesFactoring === 'no' ? ('direct' as const) : null,
     };
-  }, [load, sheet, broker, carrierReady, allLoads, problems, documents, invoiceForLoad, checkItems]);
+  }, [load, sheet, broker, carrierReady, allLoads, problems, documents, invoiceForLoad, checkItems, carrierRecord]);
   const next = useMemo(() => (ctx ? getNextAction(ctx) : null), [ctx]);
   const flow = useMemo(
     () => (ctx && now ? getWorkflow({ ...ctx, now, driverName: drivers.find((d) => d.id === ctx.load.driverId)?.name }) : null),
@@ -304,11 +318,11 @@ export function LoadDetail({ id }: { id: string }) {
   if (!load || !ctx || !next || !sheet || !flow) return <main className="flex-1 p-6 text-sm text-slate-500">Loading load…</main>;
 
   /** Moves the load on as far as its checks allow, but not past `last`. */
-  const moveOn = (from: LoadRecord, last: LoadStage): LoadRecord => {
+  const moveOn = (from: LoadRecord, last: LoadStage, savedBroker?: Broker): LoadRecord => {
     const st = sheetState(from, sheet);
-    const now = { ...ctx, sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state };
+    const now = { ...ctx, ...(savedBroker ? { broker: withBrokerDefaults(savedBroker) } : {}), bookingCheck: bookingCheckBlockers(itemsFor(from)), sheet: st.state === 'current' ? (st.acknowledged ? ('acknowledged' as const) : ('sent' as const)) : st.state };
     let moved = from;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const to = getNextAction({ ...now, load: moved }).canMoveTo;
       if (!to || bookingStageIndex(to) > bookingStageIndex(last)) break;
       moved = { ...moved, stage: to };
@@ -316,11 +330,17 @@ export function LoadDetail({ id }: { id: string }) {
     return moved;
   };
 
-  /** Saves, and keeps the stage up to date inside the current step. Going to the next step stays your decision. */
-  const save = (fields: Partial<LoadFields>, reason: string) => {
+  /** Up to the driver sheet the stage follows the checks by itself. After that it follows what the driver reports. */
+  const autoLimit = (): LoadStage => (bookingStageIndex(load.stage) < bookingStageIndex('driver_sheet_sent') ? 'driver_sheet_sent' : stepOfStage(load).stages.at(-1)!);
+  const save = async (fields: Partial<LoadFields>, reason: string) => {
     if (fields.stage || isExceptionStage(load.stage) || load.stage === 'paid') return saveOnly(fields, reason);
-    const { stage } = moveOn({ ...load, ...fields }, stepOfStage(load).stages.at(-1)!);
-    return saveOnly(stage === load.stage ? fields : { ...fields, stage }, reason);
+    const { stage } = moveOn({ ...load, ...fields }, autoLimit());
+    if (stage === load.stage) return saveOnly(fields, reason);
+    const rcSigned = bookingStageIndex('booked');
+    if (bookingStageIndex(load.stage) >= rcSigned || bookingStageIndex(stage) < rcSigned) return saveOnly({ ...fields, stage }, reason);
+    // The server checks this move again. Keep what was typed even if it says no.
+    await saveOnly(fields, reason);
+    return saveOnly({ stage }, `Stage moved to “${stageLabel(stage)}”`);
   };
 
   const c = load.call;
@@ -349,20 +369,34 @@ export function LoadDetail({ id }: { id: string }) {
 
   const name = yourName.trim();
   const openTab = (nextTab: Tab) => {
+    if (nextTab !== tab) flushDraft();
     setTab(nextTab);
     if (nextTab === 'route') setRouteOpened(true);
   };
   const mainSteps = getMainSteps({ ...ctx, now, driverName: drivers.find((d) => d.id === load.driverId)?.name }, flow);
   const shownStep = mainSteps.find((x) => x.id === openStep) ?? null;
+  /** Anything typed and not saved, once. */
+  const takeDraft = () => {
+    const d = unsaved.current;
+    unsaved.current = null;
+    return d;
+  };
+  const flushDraft = () => {
+    const d = takeDraft();
+    if (d) void save(d.fields, d.reason);
+  };
   const showStep = (step: MainStepId | null) => {
+    flushDraft();
     setOpenStep(step);
+    if (step) setLastStep(step);
     window.scrollTo({ top: 0 });
   };
   const markStep = (step: MainStepId, done: boolean) => {
     const checks = { ...load.checks };
     if (done) checks[`${MAIN_MARK}${step}`] = { by: name, at: new Date().toISOString() };
     else delete checks[`${MAIN_MARK}${step}`];
-    void save({ checks }, `Step “${mainSteps.find((x) => x.id === step)?.title}” ${done ? 'marked done' : 'opened again'}`);
+    const d = takeDraft();
+    void save({ ...d?.fields, checks }, `Step “${mainSteps.find((x) => x.id === step)?.title}” ${done ? 'marked done' : 'opened again'}`);
   };
 
   const openTool = (tool: Tool) => {
@@ -428,11 +462,97 @@ export function LoadDetail({ id }: { id: string }) {
       const changed = updateCarrierSetup(withBrokerDefaults(broker), load.carrierId, status === 'sent' ? { status, sentOn: today, sentBy: name } : { status, responseOn: today });
       const saved = await saveChanges<Broker>('brokers', broker.id, { carrierSetups: changed.carrierSetups }, `Packet for ${load.carrierName || 'carrier'}: ${status} (by ${name})`);
       setBrokers((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+      const { stage } = isExceptionStage(load.stage) ? load : moveOn(load, autoLimit(), saved);
+      if (stage !== load.stage) await saveOnly({ stage }, `Stage moved to “${stageLabel(stage)}”`);
     } catch (e) {
       setActionError(`Not saved: ${e instanceof Error ? e.message.replace(/\.+$/, '') : 'unknown error'}. Try again.`);
     } finally {
       setBusy(false);
     }
+  };
+
+  const saveCarrier = async (fields: Partial<Carrier>, reason: string) => {
+    if (!carrierRecord) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const saved = await saveChanges<Carrier>('carriers', carrierRecord.id, { ...fields }, `${reason} (by ${name})`);
+      setCarriers((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+    } catch (e) {
+      setActionError(`Not saved: ${e instanceof Error ? e.message.replace(/\.+$/, '') : 'unknown error'}. Try again.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ---- Book / Don't book ----
+  const answerRecord = (call: CallDetails, a: DriverAnswer): CarrierApproval => ({
+    decision: a.yes ? 'approved' : 'rejected', carrierPerson: a.person, method: a.method, approvedRate: a.yes ? call.rate.brokerBaseRate : null,
+    conditions: '', recordedBy: name, at: new Date().toISOString(), terms: materialTerms({ ...load, call }),
+  });
+  const callFields = (call: CallDetails) => ({ call, brokerLoadNumber: call.broker.loadId || load.brokerLoadNumber });
+  const bookLoad = (call: CallDetails, answer: DriverAnswer | null) => {
+    takeDraft();
+    const mark = { by: name, at: new Date().toISOString() };
+    void save(
+      {
+        ...callFields(call),
+        ...(answer ? { carrierApproval: answerRecord(call, answer) } : {}),
+        checks: {
+          ...load.checks,
+          'carrier_ok.sent': load.checks['carrier_ok.sent'] ?? mark,
+          ...(call.stops.find((s) => s.type === 'pickup')?.referenceNumber && !load.checks['sheet.pu_number'] ? { 'sheet.pu_number': mark } : {}),
+        },
+        ...(isBooked(load) ? {} : { plan: { ...(load.plan ?? emptyPlan()), decision: { result: 'booked' as const, ...mark, reason: '' } } }),
+      },
+      isBooked(load) ? `${answer?.person ?? 'Driver'} said yes to the new terms` : `Load booked${call.rate.brokerBaseRate !== null ? ` for ${formatCurrency(call.rate.brokerBaseRate)}` : ''}${answer ? `, ${answer.person} said yes` : ''}`
+    );
+  };
+  const dontBook = (call: CallDetails, why: string, answer: DriverAnswer | null) => {
+    takeDraft();
+    const at = new Date().toISOString();
+    void save(
+      {
+        ...callFields(call),
+        plan: { ...(load.plan ?? emptyPlan()), decision: { result: 'not_booked', by: name, at, reason: why } },
+        ...(answer && !answer.yes
+          ? carrierDecisionFields(load, answerRecord(call, answer))
+          : { stage: 'cancelled' as const, stageBeforeException: load.stage === 'problem' ? load.stageBeforeException : load.stage }),
+      },
+      `Not booked: ${why}`
+    );
+  };
+  const openAgain = () => {
+    const before = load.stageBeforeException ?? 'found';
+    void save(
+      {
+        stage: bookingStageIndex(before) >= bookingStageIndex('broker_setup') ? 'waiting_carrier_ok' : before,
+        stageBeforeException: null,
+        ...(load.plan ? { plan: { ...load.plan, decision: null } } : {}),
+        ...(load.carrierApproval?.decision === 'rejected' ? { carrierApproval: null } : {}),
+      },
+      'Load opened again'
+    );
+  };
+  const askText = (call: CallDetails) => {
+    const rule = WORKFLOW.flatMap((x) => x.tasks).find((t) => t.id === 'info.sent_carrier');
+    return rule?.message?.text({ ...ctx, now, load: { ...load, call } }) ?? '';
+  };
+
+  const brokerTold = (tracking: TrackingLog, news: BrokerNews, text: string) => {
+    const at = new Date().toISOString();
+    const taskId = newsTask(news, load);
+    const task = flow.steps.flatMap((x) => x.tasks).find((t) => t.id === taskId);
+    void save(
+      {
+        tracking,
+        timeline: [...load.timeline, { id: crypto.randomUUID(), at, by: name, kind: 'message', with: 'broker', text, taskId }],
+        ...(task?.check
+          ? { checks: { ...load.checks, [task.check]: { by: name, at } } }
+          : { tasks: { ...load.tasks, [taskId]: { ...(load.tasks[taskId] ?? emptyTaskMark()), status: 'completed' as const, doneAt: at, doneBy: name } } }),
+      },
+      `Broker told: ${text}`
+    );
   };
 
   /** The button under the current step: on to the first stage of the next step. */
@@ -443,7 +563,7 @@ export function LoadDetail({ id }: { id: string }) {
     ahead.stage === load.stage || load.stage === 'driver_sheet_sent'
       ? null
       : ahead.stage === 'booked'
-        ? 'All checked: mark it as booked'
+        ? 'All checked: ready to go'
         : ahead.stage === 'paid'
           ? 'Close the load'
           : `Move to ${stageLabel(ahead.stage)}`;
@@ -503,7 +623,7 @@ export function LoadDetail({ id }: { id: string }) {
   const workStage = isExceptionStage(load.stage) ? load.stageBeforeException ?? 'found' : load.stage;
 
   /** The form that belongs to a task, shown right inside it. */
-  const renderTool = (tool: Tool): ReactNode => {
+  const renderTool = (tool: Tool, step: MainStepId): ReactNode => {
     switch (tool) {
       case 'assign':
         return (
@@ -519,60 +639,70 @@ export function LoadDetail({ id }: { id: string }) {
             onAddOwner={() => void addOwnerAsDriver()}
           />
         );
-      case 'carrier_ok':
-        if (['invoiced', 'paid', 'cancelled', 'tonu'].includes(load.stage)) return null;
+      case 'route_time':
         return (
-          <CarrierOkCard
-            key={`${load.carrierApproval?.at ?? 'none'}`}
+          <RouteTimeCard
             load={load}
             yourName={yourName}
             busy={busy}
-            onDecide={(approval) =>
-              void save(
-                carrierDecisionFields(load, approval),
-                approval.decision === 'approved'
-                  ? `Carrier OK: approved by ${approval.carrierPerson}`
-                  : approval.decision === 'rejected'
-                    ? `Carrier rejected the load (${approval.carrierPerson})${approval.conditions ? `: ${approval.conditions}` : ''}`
-                    : `Carrier asked: ${approval.conditions}`
-              )
-            }
+            costPerMile={c.rate.operatingCostPerMile ?? trucks.find((t) => t.id === load.truckId)?.operatingCostPerMile ?? null}
+            onSave={save}
+            onDraft={keepDraft}
+            onOpenRoute={() => openTab('route')}
           />
         );
+      case 'rate_check':
+        return <RateCard load={load} yourName={yourName} busy={busy} truck={trucks.find((t) => t.id === load.truckId) ?? null} otherLoads={ctx.otherLoads} onSave={save} onDraft={keepDraft} />;
+      case 'broker_vet':
+        return <BrokerVetCard load={load} yourName={yourName} busy={busy} broker={broker ?? null} otherLoads={ctx.otherLoads} invoices={invoices} onSave={save} />;
+      case 'deal':
+        return (
+          <DealCard
+            key={load.stage === 'cancelled' || load.stage === 'carrier_rejected' ? 'closed' : 'open'}
+            load={load}
+            yourName={yourName}
+            busy={busy}
+            driver={driver ?? null}
+            askText={askText}
+            gateFor={(call) => {
+              const next = { ...load, ...callFields(call) };
+              return bookGate(next, itemsFor(next), findTruckConflicts(next, ctx.otherLoads));
+            }}
+            onBook={bookLoad}
+            onDontBook={dontBook}
+            onSaveTerms={(call) => {
+              takeDraft();
+              void save(callFields(call), 'Call with the broker written down');
+            }}
+            onOpenAgain={openAgain}
+            onOpenCheck={() => openTab('check')}
+            onDraft={keepDraft}
+          />
+        );
+      case 'on_the_road':
+        return step in TRIP_STATUSES ? <OnTheRoad load={load} yourName={yourName} busy={busy} driver={driver ?? null} step={step as TripStep} onSave={saveTracking} onTold={brokerTold} /> : null;
+      case 'pay_to':
+        return (
+          <PayToCard
+            key={`${carrierRecord?.id}-${carrierRecord?.usesFactoring}`}
+            carrier={carrierRecord ? { ...carrierRecord, ...withCarrierDefaults(carrierRecord) } : null}
+            docs={allDocuments.filter((d) => d.ownerType === 'carrier' && d.ownerId === load.carrierId)}
+            busy={busy}
+            yourName={yourName}
+            onSave={(fields, reason) => void saveCarrier(fields, reason)}
+          />
+        );
+      case 'next_load':
+        return <NextLoadCard load={load} />;
       case 'packet':
-        return <PacketCard load={load} broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null} busy={busy} yourName={yourName} onStatus={setPacket} />;
+        return <PacketCard load={load} broker={broker ? { ...broker, ...withBrokerDefaults(broker) } : null} busy={busy} yourName={yourName} onStatus={setPacket} onNeeded={(packetRequired) => void save({ call: { ...c, terms: { ...(c.terms ?? emptyTerms()), packetRequired } } }, packetRequired === 'yes' ? 'Broker sent a carrier packet' : 'Broker needs no carrier packet')} />;
       case 'rc':
         if (['cancelled', 'tonu', 'carrier_rejected'].includes(load.stage)) return null;
         return <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />;
       case 'sheet':
         return <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />;
       case 'hours':
-        return <HoursCard load={load} yourName={yourName} busy={busy} onSave={(hos) => void save({ hos }, 'Driver’s hours written down')} />;
-      case 'tracking':
-        return <TrackDriver load={load} yourName={yourName} busy={busy} driver={driver ?? null} onSave={saveTracking} onTellBroker={() => showStep('broker')} />;
-      case 'broker_update':
-        return (
-          <UpdateBroker
-            load={load}
-            yourName={yourName}
-            busy={busy}
-            onTold={(tracking, news, text) => {
-              const at = new Date().toISOString();
-              const taskId = newsTask(news, load);
-              const task = flow.steps.flatMap((x) => x.tasks).find((t) => t.id === taskId);
-              void save(
-                {
-                  tracking,
-                  timeline: [...load.timeline, { id: crypto.randomUUID(), at, by: name, kind: 'message', with: 'broker', text, taskId }],
-                  ...(task?.check
-                    ? { checks: { ...load.checks, [task.check]: { by: name, at } } }
-                    : { tasks: { ...load.tasks, [taskId]: { ...(load.tasks[taskId] ?? emptyTaskMark()), status: 'completed' as const, doneAt: at, doneBy: name } } }),
-                },
-                `Broker told: ${text}`
-              );
-            }}
-          />
-        );
+        return <HoursCard load={load} yourName={yourName} busy={busy} onSave={(hos) => void save({ hos, checks: { ...load.checks, 'sheet.hos': { by: name, at: hos.at } } }, 'Driver’s hours written down')} />;
       case 'bol':
         return <BolCheckForm key={load.tracking?.bol?.checkedAt ?? 'new'} load={load} log={load.tracking ?? emptyTracking()} yourName={yourName} busy={busy} onSave={saveTracking} />;
       case 'invoice':
@@ -588,6 +718,7 @@ export function LoadDetail({ id }: { id: string }) {
             problems={problems}
             loadDocs={documents}
             yourName={yourName}
+            part={step === 'invoice' ? 'make' : step === 'send' ? 'send' : 'money'}
             onSaved={invoiceSaved}
           />
         );
@@ -676,8 +807,8 @@ export function LoadDetail({ id }: { id: string }) {
 
       {tab === 'steps' && !shownStep && (
         <>
+          <StepBoard steps={mainSteps} last={lastStep} off={busy || !name} onOpen={showStep} onMarkStep={markStep} />
           <StageBar stage={load.stage} workStage={workStage} next={next} moveLabel={moveLabel} onMove={finishStep} busy={busy} />
-          <StepBoard steps={mainSteps} off={busy || !name} onOpen={showStep} onMarkStep={markStep} />
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
             <LoadProblemsCard loadId={load.id} problems={problems} />
             <Link
@@ -692,15 +823,10 @@ export function LoadDetail({ id }: { id: string }) {
 
       {tab === 'steps' && shownStep && (
         <StepScreen key={shownStep.id} steps={mainSteps} step={shownStep} off={busy || !name} notes={load.timeline} docs={documents} actions={actions} onOpen={showStep} onMarkStep={markStep}>
-          {shownStep.tools.map((t) => <Fragment key={t}>{renderTool(t)}</Fragment>)}
           {shownStep.id === 'load' && <LoadFacts load={load} />}
+          {shownStep.tools.map((t) => <Fragment key={t}>{renderTool(t, shownStep.id)}</Fragment>)}
           {shownStep.id === 'load' && <ContactsCard load={load} />}
           {shownStep.id === 'brief' && <DriverTexts load={load} sheet={sheet} />}
-          {shownStep.id === 'route' && (
-            <button type="button" onClick={() => openTab('route')} className="flex min-h-[132px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-5 text-lg font-bold hover:border-blue-400 dark:border-slate-800 dark:bg-slate-900">
-              <CloudSun className="h-10 w-10 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Open route and weather
-            </button>
-          )}
         </StepScreen>
       )}
 

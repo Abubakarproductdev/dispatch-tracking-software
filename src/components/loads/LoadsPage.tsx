@@ -12,10 +12,10 @@ import { isExceptionStage, stopTimeText } from '@/lib/loadStages';
 import { getCarrierReadiness, readinessSummary, withCarrierDefaults } from '@/lib/carrierReadiness';
 import { invoiceState } from '@/lib/invoices';
 import { getWorkflow } from '@/lib/loadWorkflow';
-import { getMainSteps } from '@/lib/mainSteps';
+import { SESSIONS, currentStep, getMainSteps } from '@/lib/mainSteps';
 import { useNow } from '@/components/ui/useNow';
 import { RoadLine } from './TrackDriver';
-import { STATE_LOOK, STEP_ICONS } from './visuals';
+import { STATE_LOOK } from './visuals';
 import { blockingProblems } from '@/lib/problems';
 import type { Broker } from '@/types/broker';
 import type { Carrier } from '@/types/carrier';
@@ -75,6 +75,7 @@ export function LoadsPage() {
           sheet: !lastSheet ? ('not_sent' as const) : sheet?.acknowledgedVersion === lastSheet.version ? ('acknowledged' as const) : ('sent' as const),
           docs: other.docs.filter((d) => d.ownerType === 'load' && d.ownerId === load.id),
           invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null,
+          payTo: carrier?.usesFactoring === 'yes' ? ('factoring' as const) : carrier?.usesFactoring === 'no' ? ('direct' as const) : null,
           blockingProblems: blockingProblems(other.problems.filter((p) => p.loadId === load.id)),
           freightProblemResolved: other.problems.some((p) => p.loadId === load.id && p.type === 'weight_differs' && p.status === 'closed'),
         };
@@ -180,10 +181,10 @@ export function LoadsPage() {
           <ul className="divide-y divide-slate-200 dark:divide-slate-800">
             {shown.map(({ load, driverName, pickupText, steps }) => {
               const late = steps.reduce((n, x) => n + x.late, 0);
-              const done = steps.filter((x) => x.state === 'done').length;
+              const current = steps.find((x) => x.id === currentStep(steps));
               return (
                 <li key={load.id}>
-                  <Link href={`/loads/${load.id}`} className="grid gap-x-8 gap-y-4 p-4 hover:bg-slate-50 lg:grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_auto] lg:items-center dark:hover:bg-slate-800/50">
+                  <Link href={`/loads/${load.id}`} className="grid gap-x-8 gap-y-4 p-4 hover:bg-slate-50 md:grid-cols-2 md:items-center xl:grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_auto] dark:hover:bg-slate-800/50">
                     <div className="flex min-w-0 flex-col gap-1.5">
                       <span className="flex flex-wrap items-center gap-2"><span className="text-lg font-bold">{load.brokerLoadNumber || 'No number yet'}</span><StatusPill tone={stageTone(load.stage)}>{stageLabel(load.stage)}</StatusPill></span>
                       <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
@@ -196,14 +197,19 @@ export function LoadsPage() {
                       <RoadLine load={load} compact />
                       <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{pickupText}</p>
                     </div>
-                    <div className="flex flex-col gap-1.5 lg:items-end">
-                      <span className="flex flex-wrap gap-1" aria-hidden="true">
-                        {steps.map((x) => {
-                          const Icon = STEP_ICONS[x.id];
-                          return <span key={x.id} title={`${x.title}: ${STATE_LOOK[x.state].word}`} className={`flex h-7 w-7 items-center justify-center rounded-md ${x.state === 'late' ? 'bg-red-600 text-white' : x.state === 'open' ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500' : STATE_LOOK[x.state].tile}`}><Icon className="h-4 w-4" /></span>;
+                    <div className="flex min-w-0 flex-col gap-1.5 md:col-span-2 xl:col-span-1 xl:items-end">
+                      <span className="grid w-full grid-cols-3 gap-2 xl:w-72">
+                        {SESSIONS.map((g) => {
+                          const mine = steps.filter((x) => g.steps.includes(x.id));
+                          return (
+                            <span key={g.id} className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                              {g.title}
+                              <span className="mt-1 flex gap-0.5" aria-hidden="true">{mine.map((x) => <span key={x.id} title={`${x.title}: ${STATE_LOOK[x.state].word}`} className={`h-2 flex-1 rounded-sm ${x.state === 'done' ? 'bg-emerald-500' : x.state === 'late' ? 'bg-red-600' : x.state === 'doing' ? 'bg-blue-400' : 'bg-slate-200 dark:bg-slate-700'}`} />)}</span>
+                            </span>
+                          );
                         })}
                       </span>
-                      <span className="text-sm text-slate-500 dark:text-slate-400">{late > 0 && <strong className="text-red-700 dark:text-red-400">{late} late · </strong>}{done} of {steps.length} steps done</span>
+                      <span className="text-sm text-slate-500 dark:text-slate-400">{late > 0 && <strong className="text-red-700 dark:text-red-400">{late} late · </strong>}{current ? `Now: ${current.title}` : 'All steps done'}</span>
                     </div>
                   </Link>
                 </li>

@@ -58,7 +58,7 @@ function Group({ title, children }: { title: ReactNode; children: ReactNode }) {
   );
 }
 
-/** "New load booked on phone", and the same form to change a saved load (with `id`). */
+/** "New load", and the same form to change a saved load (with `id`). */
 export function PhoneLoadForm({ id }: { id?: string }) {
   const router = useRouter();
   const [yourName, setYourName] = useYourName();
@@ -177,9 +177,9 @@ export function PhoneLoadForm({ id }: { id?: string }) {
       <Link href={back} className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {id ? 'Back to the load' : 'All loads'}
       </Link>
-      <h1 className="mt-1 text-2xl font-bold">{id ? 'Change the load details' : 'New load booked on phone'}</h1>
+      <h1 className="mt-1 text-2xl font-bold">{id ? 'Change the load details' : 'New load'}</h1>
       <p className="mt-1 text-slate-600 dark:text-slate-300">
-        {id ? 'If you change the rate, a stop or the weight, the carrier must say yes again.' : 'Write down what you agreed. Leave empty what you don’t know: the steps will remind you.'}
+        {id ? 'If you change the rate, a stop or the weight, the driver must say yes again.' : 'Write down what the load board or the broker says. Leave empty what you don’t know: the steps will remind you.'}
       </p>
 
       <form noValidate onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-5 space-y-6">
@@ -194,7 +194,7 @@ export function PhoneLoadForm({ id }: { id?: string }) {
         </Group>
 
         <Group title="Pay">
-          <Num id="rate" label="Rate ($)" value={d.rate.brokerBaseRate} onChange={(brokerBaseRate) => setRate({ brokerBaseRate })} error={errors.rate} className="col-span-2" />
+          <Num id="rate" label="Rate offered ($)" value={d.rate.brokerBaseRate} onChange={(brokerBaseRate) => setRate({ brokerBaseRate })} error={errors.rate} className="col-span-2" />
           {yesNo('Is fuel included (all in)?', d.rate.isAllIn, (isAllIn) => setRate({ isAllIn }))}
           <Num id="miles" label="Loaded miles" value={d.miles.loadedMiles} onChange={(loadedMiles) => setDraft({ ...d, miles: { ...d.miles, loadedMiles } })} className="col-span-2" />
           <Text id="detention" label="Detention pay" placeholder="$50 per hour" value={d.accessorials.detention.amount} onChange={(amount) => setExtra('detention', { amount })} className="sm:col-span-2" />

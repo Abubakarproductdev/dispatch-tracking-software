@@ -81,7 +81,7 @@ export function payToFor(
   if (!carrier) return { payTo: null, warnings: ['Link the load to a carrier first'] };
   const has = (t: 'noa' | 'voided_check') => isUsable(docState(carrierDocs, t)) || isUsable(carrier.documents?.[t]?.status ?? 'missing');
   if (carrier.usesFactoring === 'yes') {
-    if (!carrier.factoringCompany.trim()) return { payTo: null, warnings: ['Enter the factoring company on the Carriers page'] };
+    if (!carrier.factoringCompany.trim()) return { payTo: null, warnings: ['Write down the factoring company first'] };
     return {
       payTo: { kind: 'factoring', name: carrier.factoringCompany.trim(), details: carrier.factoringContact.trim() || 'Remit-to details: see the NOA' },
       warnings: has('noa') ? [] : ['NOA (notice of assignment) is not on file for this carrier'],

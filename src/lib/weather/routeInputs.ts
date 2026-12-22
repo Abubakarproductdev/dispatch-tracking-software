@@ -1,8 +1,9 @@
 /** The places the dispatcher enters for a route weather check. Pure: no network. */
 import { zonedToUtc } from '@/lib/booking';
 import type { LoadStop } from '@/types/load';
-import type { SavedRoutePlan, WeatherProvider } from '@/types/weather';
-import { ROAD_FACTOR, milesBetween, type WaypointView } from './analyze';
+import type { RouteWeatherResponse, SavedRoutePlan, WeatherProvider } from '@/types/weather';
+import { clockAt, planTrip, type HoursLeft } from '@/lib/hos';
+import { ROAD_FACTOR, estimateEtas, milesBetween, recommendations, viewRoute, type WaypointView } from './analyze';
 
 export type WaypointKind = 'truck' | 'pickup' | 'stop' | 'delivery' | 'via';
 
@@ -123,4 +124,32 @@ export function summarizeRoute(
     milesEstimated,
     providers,
   };
+}
+
+/** Places for one typed route: pickup, the cities on the way, delivery (and extra stops in between). */
+export function waypointsVia(stops: LoadStop[], via: string[]): RouteWaypoint[] {
+  const list = waypointsFromStops(stops, '', null);
+  const through = via.map<RouteWaypoint>((query, i) => ({ id: `wp-via-${i}`, kind: 'via', label: query, query, stopMinutes: 0, milesToNext: null, fixedAt: null, appointmentAt: null }));
+  return [...list.slice(0, -1), ...through, ...list.slice(-1)];
+}
+
+/** The weather answer for a typed route, at the hour the truck is at each place. null = no place was found. */
+export function planFromWeather(
+  data: RouteWeatherResponse,
+  waypoints: RouteWaypoint[],
+  opts: { mph: number; miles: number | null; hours: HoursLeft; now: number; by: string }
+): SavedRoutePlan | null {
+  const byId = new Map(data.points.map((p) => [p.waypoint.label, p]));
+  const found = waypoints.filter((w) => byId.has(w.id));
+  const points = found.map((w) => byId.get(w.id)!);
+  if (!points.length) return null;
+  const coords = points.map((p) => ({ lat: p.waypoint.lat, lon: p.waypoint.lon }));
+  const eta = estimateEtas({
+    points: coords, departAt: opts.now, mph: opts.mph, legMiles: legMiles(found, coords, opts.miles), stopMinutes: found.map((w) => w.stopMinutes),
+    // A pickup time that has passed says nothing about the weather ahead.
+    fixed: found.map((w, i) => (i === 0 && w.fixedAt !== null && w.fixedAt > opts.now ? w.fixedAt : null)),
+    planTrip: (minutes, depart, work) => { const plan = planTrip(minutes, depart, opts.hours, work); return (m) => clockAt(plan, m); },
+  });
+  const views = viewRoute(points, eta.etas, opts.now);
+  return summarizeRoute(views, found.map((w) => w.label), recommendations(views, opts.now), eta.totalMiles, eta.estimatedLegs.some(Boolean), opts.by, opts.now);
 }
