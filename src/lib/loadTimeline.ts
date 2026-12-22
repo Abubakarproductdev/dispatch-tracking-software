@@ -2,7 +2,7 @@
  * Turns the change log and the notes of a load into one readable timeline.
  */
 import type { ActivityEntry } from '@/lib/db';
-import type { CheckMark, LoadStage, TaskMark, TimelineNote } from '@/types/loadRecord';
+import type { CheckMark, LoadPlan, LoadStage, TaskMark, TimelineNote } from '@/types/loadRecord';
 import { stageLabel } from '@/lib/loads';
 import { checkLabel } from '@/lib/loadStages';
 import { MAIN_MARK, MAIN_STEPS } from '@/lib/mainSteps';
@@ -59,6 +59,12 @@ function describeChange(field: string, from: unknown, to: unknown): string[] {
     });
   }
   if (field === 'hos') return ['Driver’s hours written down'];
+  if (field === 'plan') {
+    const before = (from as LoadPlan | null)?.decision;
+    const after = (to as LoadPlan | null)?.decision;
+    if (after && after.at !== before?.at) return [after.result === 'booked' ? 'Load booked' : `Not booked: ${after.reason}`];
+    return ['Route and rate plan updated'];
+  }
   if (field === 'call') return ['Call details updated from the Call Desk'];
   if (field === 'carrierApproval') return ['Carrier OK recorded'];
   if (field === 'rcCheck') return ['Rate confirmation check updated'];

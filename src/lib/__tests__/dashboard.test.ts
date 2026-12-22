@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyLoadDraft } from '../defaults';
 import { loadFromCall } from '../loads';
-import { buildDashboard, weekRange } from '../dashboard';
+import { buildDashboard, realStage, weekRange } from '../dashboard';
 import { emptyCarrierFields } from '../carrierReadiness';
 import { newProblem } from '../problems';
+import { emptyTracking } from '../tracking';
 import type { LoadRecord, LoadStage } from '@/types/loadRecord';
 import type { CallRecord } from '@/types/call';
 import type { Invoice } from '@/types/invoice';
@@ -74,4 +75,13 @@ test('late steps and promised call-backs are on the dashboard', () => {
   assert.equal(tonight.lateTasks.length, 1);
   assert.match(tonight.lateTasks[0].title, /^Load B1: /);
   assert.deepEqual(buildDashboard({ ...data, loads: [load('P', 'paid')] }, NOW + 11 * 3_600_000, TODAY).lateTasks, []);
+});
+
+test('a delivered truck counts as delivered even when the paperwork is behind', () => {
+  const l = load('L9', 'rc_check');
+  const update = { id: 'u', at: '2026-12-14T09:00:00Z', recordedAt: '2026-12-14T09:00:00Z', by: 'Abu', status: 'delivered' } as unknown as NonNullable<LoadRecord['tracking']>['updates'][number];
+  const done = { ...l, tracking: { ...emptyTracking(), updates: [update] } };
+  assert.deepEqual([realStage(l), realStage(done), realStage({ ...done, stage: 'cancelled' })], ['rc_check', 'delivered', 'cancelled']);
+  const d = buildDashboard({ loads: [done], problems: [], invoices: [], documents: [], carriers: [], drivers: [] }, Date.parse('2026-12-14T12:00:00Z'), '2026-12-14');
+  assert.equal(d.deliveredNoPod.length, 1);
 });

@@ -7,6 +7,8 @@ import { useNow } from '@/components/ui/useNow';
 import { BROKER_NEWS, beforeLoading, brokerUpdateText, buildMessages, newsFor, type BrokerNews, type ReadyMessage } from '@/lib/driverMessages';
 import type { DriverSheet } from '@/lib/driverSheet';
 import { SOURCE_LABELS, STATUS_LABELS, TRACKING_STATUSES, addUpdate, checkCallStatus, currentStopIndex, durationText, emptyTracking, hasStatus, lastUpdate } from '@/lib/tracking';
+import { zonedToUtc } from '@/lib/booking';
+import { TRIP_STATUSES, type TripStep } from '@/lib/mainSteps';
 import type { LoadRecord, TrackingLog, TrackingStatus, TrackingUpdate, UpdateSource } from '@/types/loadRecord';
 import { StopTimesTable } from './TrackingCard';
 import { CopyButton, QUESTION_ICONS } from './visuals';
@@ -98,16 +100,73 @@ const QUESTIONS: [LucideIcon, string][] = [
 ];
 const TEXT_TO_DRIVER = 'Check call: where are you now? What time will you arrive? How many driving hours do you have left? Is everything OK? Answer when you are parked.';
 
+/** The driver's side and the broker's side of the same news, one at a time. */
+export function OnTheRoad({
+  load, yourName, busy, driver, step, onSave, onTold,
+}: PanelProps & {
+  driver: { name: string; phone: string } | null;
+  step: TripStep;
+  onSave: (tracking: TrackingLog, reason: string, status?: TrackingStatus) => void;
+  onTold: (tracking: TrackingLog, news: BrokerNews, text: string) => void;
+}) {
+  const last = lastUpdate(load);
+  const unheard = Boolean(last && !last.brokerUpdated);
+  const [side, setSide] = useState<'driver' | 'broker'>('driver');
+  const [news, setNews] = useState<BrokerNews | null>(null);
+  const tell = (what: BrokerNews | null) => {
+    setNews(what);
+    setSide('broker');
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      {step === 'pickup' && !hasStatus(load, 'at_pickup') && <NearPickup load={load} onTell={() => tell('near')} />}
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1.5 dark:bg-slate-800" role="group" aria-label="Who are you talking to?">
+        {([['driver', 'Ask the driver', Truck], ['broker', 'Tell the broker', Handshake]] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" aria-pressed={side === id} onClick={() => { setNews(null); setSide(id); }} className={`${bigButton} min-h-[52px] ${side === id ? 'bg-white shadow-sm dark:bg-slate-950' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
+            <Icon className="h-5 w-5" aria-hidden="true" /> {label}
+            {id === 'broker' && unheard && <span className="h-2.5 w-2.5 rounded-full bg-amber-500"><span className="sr-only">Has news</span></span>}
+          </button>
+        ))}
+      </div>
+      {side === 'driver'
+        ? <TrackDriver load={load} yourName={yourName} busy={busy} driver={driver} step={step} onSave={onSave} onTellBroker={() => tell(null)} />
+        : <UpdateBroker key={news ?? 'any'} load={load} yourName={yourName} busy={busy} start={news} onTold={onTold} />}
+    </div>
+  );
+}
+
+/** Counts down to 15 minutes before the pickup appointment: the time to call the broker. */
+function NearPickup({ load, onTell }: { load: LoadRecord; onTell: () => void }) {
+  const now = useNow();
+  const pickup = load.call.stops.find((s) => s.type === 'pickup');
+  const told = load.tasks['pre.near']?.status === 'completed';
+  const callAt = pickup?.date && (pickup.startTime || pickup.endTime) ? zonedToUtc(pickup.date, pickup.startTime || pickup.endTime, pickup.timeZone) - 15 * 60_000 : null;
+  const left = callAt !== null && now ? Math.round((callAt - now) / 60_000) : null;
+  const due = left !== null && left <= 0;
+  return (
+    <section className={`flex flex-wrap items-center gap-4 rounded-xl border-2 p-4 ${told ? 'border-emerald-400 dark:border-emerald-800' : due ? 'border-red-500' : 'border-amber-400 dark:border-amber-700'}`}>
+      <Clock className={`h-9 w-9 shrink-0 ${told ? 'text-emerald-700 dark:text-emerald-400' : due ? 'text-red-600' : 'text-amber-600'}`} aria-hidden="true" />
+      <div className="min-w-[200px] flex-1">
+        <p className="font-bold">{told ? 'Broker knows the truck is close' : '15 minutes before pickup: tell the broker'}</p>
+        {!told && <p className="text-sm">{callAt === null ? 'Add the pickup time to see when.' : `${new Date(callAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: pickup?.timeZone || 'UTC' })} pickup time${left === null ? '' : due ? `, ${durationText(-left)} ago` : `, in ${durationText(left)}`}`}</p>}
+      </div>
+      {!told && <button type="button" onClick={onTell} className={`${bigButton} bg-blue-600 text-white hover:bg-blue-700`}><Handshake className="h-4 w-4" aria-hidden="true" /> Tell the broker</button>}
+    </section>
+  );
+}
+
 interface PanelProps {
   load: LoadRecord;
   yourName: string;
   busy: boolean;
 }
 
-export function TrackDriver({
-  load, yourName, busy, driver, onSave, onTellBroker,
+function TrackDriver({
+  load, yourName, busy, driver, step, onSave, onTellBroker,
 }: PanelProps & {
   driver: { name: string; phone: string } | null;
+  /** Only the buttons of this part of the trip are shown first. */
+  step: TripStep;
   onSave: (tracking: TrackingLog, reason: string, status?: TrackingStatus) => void;
   onTellBroker: () => void;
 }) {
@@ -121,6 +180,8 @@ export function TrackDriver({
   const [error, setError] = useState<string | null>(null);
   const last = lastUpdate(load);
   const at = reached(load);
+  const [all, setAll] = useState(false);
+  const mine = TRACKING_STATUSES.filter((s) => all || (TRIP_STATUSES[step] as readonly string[]).includes(s.id));
   const off = busy || !yourName.trim();
 
   const record = (status: TrackingStatus) => {
@@ -166,7 +227,7 @@ export function TrackDriver({
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h3 className="mb-3 font-bold">Ask the driver</h3>
+        <h3 className="mb-3 font-bold">Where is the truck?</h3>
         <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="How you track the driver">
           {WAYS.map((w) => (
             <button key={w.source} type="button" aria-pressed={source === w.source} onClick={() => setSource(w.source)} className={`${bigButton} ${source === w.source ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800'}`}>
@@ -205,8 +266,9 @@ export function TrackDriver({
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <h3 className="mb-3 font-bold">What just happened?</h3>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-          {TRACKING_STATUSES.map((s, i) => {
+        <div className={`grid grid-cols-2 gap-2 ${all ? 'sm:grid-cols-3' : ''}`}>
+          {mine.map((s) => {
+            const i = TRACKING_STATUSES.indexOf(s);
             const Icon = STATUS_ICONS[s.id];
             const done = hasStatus(load, s.id);
             return (
@@ -223,6 +285,7 @@ export function TrackDriver({
             );
           })}
         </div>
+        <button type="button" onClick={() => setAll(!all)} className="mt-2 min-h-[44px] text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">{all ? 'Show fewer' : 'Show all moments'}</button>
         <MoreDetailsAccordion title="Another time, or a note">
           <div className="grid gap-3 text-sm sm:grid-cols-2">
             <label><span className="mb-1 block font-medium">When it happened</span><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={field} /></label>
@@ -263,16 +326,18 @@ function UpdateList({ log, busy, onSave }: { log: TrackingLog; busy: boolean; on
   );
 }
 
-export function UpdateBroker({
-  load, yourName, busy, onTold,
+function UpdateBroker({
+  load, yourName, busy, start = null, onTold,
 }: PanelProps & {
+  /** News to begin with. null = what fits the last report. */
+  start?: BrokerNews | null;
   /** Saves the update as told to the broker, logs the words, and ticks the matching task. */
   onTold: (tracking: TrackingLog, news: BrokerNews, text: string) => void;
 }) {
   const now = useNow();
   const log = load.tracking ?? emptyTracking();
   const last = lastUpdate(load);
-  const [picked, setPicked] = useState<BrokerNews | null>(null);
+  const [picked, setPicked] = useState<BrokerNews | null>(start);
   const [place, setPlace] = useState<string | null>(null);
   const [eta, setEta] = useState<string | null>(null);
   const [typed, setTyped] = useState<string | null>(null);

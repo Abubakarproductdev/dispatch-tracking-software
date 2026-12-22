@@ -84,9 +84,10 @@ export function buildMessages(
   ];
 }
 
-export type BrokerNews = 'position' | 'arrived' | 'loaded' | 'late' | 'delivered';
+export type BrokerNews = 'position' | 'near' | 'arrived' | 'loaded' | 'late' | 'delivered';
 export const BROKER_NEWS: { id: BrokerNews; label: string }[] = [
   { id: 'position', label: 'Position' },
+  { id: 'near', label: '15 min away' },
   { id: 'arrived', label: 'Arrived' },
   { id: 'loaded', label: 'Loaded' },
   { id: 'late', label: 'Running late' },
@@ -115,6 +116,7 @@ export function newsFor(load: Pick<LoadFields, 'tracking'>): BrokerNews {
 export function newsTask(news: BrokerNews, load: Pick<LoadFields, 'tracking'>): string {
   const pickup = beforeLoading(load);
   if (news === 'arrived') return pickup ? 'pre.told_arrived' : 'del.told_arrived';
+  if (news === 'near') return pickup ? 'pre.near' : 'go.broker';
   if (news === 'late') return pickup ? 'pre.late' : 'go.delay';
   if (news === 'loaded') return 'post.broker';
   if (news === 'delivered') return 'del.broker';
@@ -132,6 +134,8 @@ export function brokerUpdateText(news: BrokerNews, load: Pick<LoadFields, 'broke
   const at = fill(input.location, 'location');
   const eta = fill(input.eta, 'ETA');
   switch (news) {
+    case 'near':
+      return `${num}: the driver is about 15 minutes from the ${beforeLoading(load) ? 'pickup' : 'delivery'} in ${to}. Now near ${at}.`;
     case 'arrived':
       return `${num}: the driver has arrived in ${to}. Checked in at ${fill(input.eta, 'time')}.`;
     case 'loaded':

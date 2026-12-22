@@ -11,7 +11,7 @@ import { useNow } from '@/components/ui/useNow';
 import { fetchRecords } from '@/lib/api';
 import { formatCurrency } from '@/lib/calculations';
 import { todayLocal } from '@/lib/carrierReadiness';
-import { buildDashboard, type DashItem } from '@/lib/dashboard';
+import { buildDashboard, type DashItem, realStage } from '@/lib/dashboard';
 import { withLoadDefaults } from '@/lib/loads';
 import { lastUpdate } from '@/lib/tracking';
 import type { Broker } from '@/types/broker';
@@ -96,8 +96,7 @@ export function DashboardPage() {
   if (error) return <main className="flex-1 p-6 text-sm text-red-700">Could not load the dashboard: {error}</main>;
   if (!data || !now) return <main className="flex-1 p-6 text-sm text-slate-500">Loading today’s work…</main>;
   const d = buildDashboard(data, now, todayLocal());
-  const stageOf = (l: LoadRecord) => (l.stage === 'problem' ? (l.stageBeforeException ?? 'found') : l.stage);
-  const moving = data.loads.filter((l) => ROAD[2].stages.includes(stageOf(l)));
+  const moving = data.loads.filter((l) => ROAD[2].stages.includes(realStage(l)));
 
   const lists: { title: string; clear: string; icon: LucideIcon; items: DashItem[] }[] = [
     { title: 'Late steps', clear: 'Late steps', icon: Clock, items: d.lateTasks },
@@ -129,7 +128,7 @@ export function DashboardPage() {
         <ol className="relative grid grid-cols-2 gap-y-6 md:grid-cols-4">
           <li aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-8 hidden h-1 rounded bg-slate-200 md:block dark:bg-slate-700" />
           {ROAD.map((r) => {
-            const n = data.loads.filter((l) => r.stages.includes(stageOf(l))).length;
+            const n = data.loads.filter((l) => r.stages.includes(realStage(l))).length;
             return (
               <li key={r.label} className="relative">
                 <Link href="/loads" className="mx-auto flex w-fit flex-col items-center gap-2 rounded-xl px-3 text-center hover:text-blue-700 dark:hover:text-blue-300">

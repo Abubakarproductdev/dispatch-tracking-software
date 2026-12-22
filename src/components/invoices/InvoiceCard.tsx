@@ -44,6 +44,7 @@ export function InvoiceCard({
   problems,
   loadDocs,
   yourName,
+  part = 'all',
   onSaved,
 }: {
   load: LoadRecord;
@@ -55,6 +56,8 @@ export function InvoiceCard({
   problems: Problem[];
   loadDocs: { type: DocType; status: DocumentStatus }[];
   yourName: string;
+  /** Which step it is shown in: make it, send it, or write down the money. */
+  part?: 'all' | 'make' | 'send' | 'money';
   /** Called after any save, so the page can refresh and move the load's stage on. */
   onSaved: (invoice: Invoice, reason: string) => void;
 }) {
@@ -132,7 +135,9 @@ export function InvoiceCard({
       rightSlot={<StatusPill tone={state === 'paid' ? 'green' : overdue || state === 'short_paid' ? 'red' : draft ? 'slate' : 'amber'}>{overdue ? 'Overdue' : INVOICE_STATE_LABELS[state]}</StatusPill>}
     >
       <div className="flex flex-col gap-4 text-sm">
-        {draft ? (
+        {draft && part !== 'all' && part !== 'make' ? (
+          <p className="text-2xl font-bold tabular-nums">{formatCurrency(invoiceTotal(invoice))}</p>
+        ) : draft ? (
           <DraftEditor
             key={invoice.updatedAt}
             invoice={invoice}
@@ -152,7 +157,8 @@ export function InvoiceCard({
           </Link>
         </div>
 
-        {draft && (
+        {draft && part === 'money' && <p>Not sent yet. Send it in the step before.</p>}
+        {draft && (part === 'all' || part === 'send') && (
           <SendForm
             invoice={invoice}
             broker={broker}
@@ -162,7 +168,7 @@ export function InvoiceCard({
           />
         )}
 
-        {!draft && (
+        {!draft && (part === 'all' || part === 'money') && (
           <PaymentForm
             invoice={invoice}
             yourName={yourName}

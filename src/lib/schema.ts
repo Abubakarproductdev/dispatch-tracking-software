@@ -90,7 +90,7 @@ const loads: Shape<LoadFields> = {
   truckId: ref('trucks'), truckLabel: text, driverId: ref('drivers'), dispatcherName: text,
   callDeskDraftId: text, call: group, checks: group, timeline: list,
   carrierApproval: groupOrEmpty, rcCheck: groupOrEmpty, driverSheet: groupOrEmpty, tracking: groupOrEmpty, tasks: group, hos: groupOrEmpty,
-  routePlan: groupOrEmpty, bookingOverrides: group, closing: groupOrEmpty,
+  routePlan: groupOrEmpty, bookingOverrides: group, closing: groupOrEmpty, plan: groupOrEmpty,
 };
 
 const problems: Shape<ProblemFields> = {

@@ -14,6 +14,7 @@ import type { LoadRecord } from '@/types/loadRecord';
 import type { Problem } from '@/types/problem';
 import { blockingProblems } from '@/lib/problems';
 import { bookingCheckBlockers, buildBookingCheck } from '@/lib/bookingCheck';
+import { bookGate, bookProblems } from '@/lib/deal';
 import type { Driver, Truck } from '@/types/fleet';
 import type { DocumentRecord } from '@/types/document';
 import { closingBlockers, closingChecklist } from '@/lib/closing';
@@ -45,6 +46,7 @@ export async function checkLoadUpdate(
   // Where the load "really" is: an exception stage counts as the stage it came from.
   const realIndex = (l: LoadRecord) =>
     stageIndex(l.stage) >= 0 ? stageIndex(l.stage) : l.stageBeforeException ? stageIndex(l.stageBeforeException) : -1;
+  const pressingBook = current.plan?.decision?.result !== 'booked' && next.plan?.decision?.result === 'booked';
   const enteringBooked = realIndex(current) < BOOKED && stageIndex(next.stage) >= BOOKED;
   const truckChanged = 'truckId' in fields && fields.truckId !== current.truckId;
 
@@ -74,11 +76,11 @@ export async function checkLoadUpdate(
 
   const otherLoads = ((await listRecords('loads')) as LoadRecord[]).map((l) => withLoadDefaults(l));
 
-  if (enteringBooked) {
+  if (enteringBooked || pressingBook) {
     const brokerRecord = next.brokerId ? ((await listRecords('brokers', { id: next.brokerId })) as Broker[])[0] : undefined;
     const carrierRecord = next.carrierId ? ((await listRecords('carriers', { id: next.carrierId })) as Carrier[])[0] : undefined;
     const readiness = carrierRecord ? getCarrierReadiness(withCarrierDefaults(carrierRecord)) : null;
-    const reasons = getBookingBlockers({
+    const reasons = !enteringBooked ? [] : getBookingBlockers({
       load: next,
       broker: brokerRecord ? withBrokerDefaults(brokerRecord) : null,
       carrier: readiness ? { status: readiness.status, summary: readinessSummary(readiness) } : null,
@@ -98,8 +100,10 @@ export async function checkLoadUpdate(
       today,
       now: now.getTime(),
     });
-    reasons.push(...bookingCheckBlockers(items).map((b) => b.text));
-    return reasons.length ? { title: 'Cannot book this load yet', reasons } : null;
+    if (enteringBooked) reasons.push(...bookingCheckBlockers(items).map((b) => b.text));
+    // Pressing Book: the truck is promised, so nothing that already fails may be left.
+    if (pressingBook) reasons.push(...bookProblems(next, bookGate(next, items, findTruckConflicts(next, otherLoads))));
+    return reasons.length ? { title: enteringBooked ? 'Not ready to send the truck yet' : 'Cannot book this load yet', reasons: [...new Set(reasons)] } : null;
   }
 
   if (truckChanged && isTruckBusy(next)) {

@@ -18,6 +18,6 @@ test('timeline: notes and changes together, newest first, in plain words', () =>
 
   const t = buildTimeline(activity, notes, names);
   assert.deepEqual(t.map((i) => i.title), ['Call', 'Change', 'Change', 'Load created']);
-  assert.deepEqual(t[1].lines, ['Stage: Found → Waiting for carrier OK', 'Driver: none → Sam']);
+  assert.deepEqual(t[1].lines, ['Stage: Found → Ready to call', 'Driver: none → Sam']);
   assert.deepEqual(t[2].lines, ['Ticked: Checked the load fits the truck (equipment, weight, size)']);
 });

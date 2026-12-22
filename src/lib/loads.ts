@@ -9,10 +9,10 @@ import { emptyBrokerFields } from '@/lib/brokers';
 
 export const LOAD_STAGES: { id: LoadStage; label: string }[] = [
   { id: 'found', label: 'Found' },
-  { id: 'waiting_carrier_ok', label: 'Waiting for carrier OK' },
-  { id: 'broker_setup', label: 'Broker setup' },
-  { id: 'rc_check', label: 'Rate confirmation check' },
-  { id: 'booked', label: 'Booked' },
+  { id: 'waiting_carrier_ok', label: 'Ready to call' },
+  { id: 'broker_setup', label: 'Booked: carrier packet' },
+  { id: 'rc_check', label: 'Booked: rate confirmation' },
+  { id: 'booked', label: 'RC signed' },
   { id: 'driver_sheet_sent', label: 'Driver sheet sent' },
   { id: 'going_to_pickup', label: 'Going to pickup' },
   { id: 'loaded', label: 'Loaded (BOL check)' },
@@ -128,13 +128,14 @@ export function loadFromCall(
     routePlan: null,
     bookingOverrides: {},
     closing: null,
+    plan: null,
   };
 }
 
 /** Fills in fields that older saved loads may not have. */
 export function withLoadDefaults<L extends Partial<LoadFields>>(
   load: L
-): L & Pick<LoadFields, 'checks' | 'timeline' | 'stageBeforeException' | 'driverId' | 'carrierApproval' | 'rcCheck' | 'driverSheet' | 'tracking' | 'tasks' | 'hos' | 'routePlan' | 'bookingOverrides' | 'closing'> {
+): L & Pick<LoadFields, 'checks' | 'timeline' | 'stageBeforeException' | 'driverId' | 'carrierApproval' | 'rcCheck' | 'driverSheet' | 'tracking' | 'tasks' | 'hos' | 'routePlan' | 'bookingOverrides' | 'closing' | 'plan'> {
   return {
     ...load,
     driverSheet: load.driverSheet ?? null,
@@ -144,6 +145,7 @@ export function withLoadDefaults<L extends Partial<LoadFields>>(
     routePlan: load.routePlan ?? null,
     bookingOverrides: load.bookingOverrides ?? {},
     closing: load.closing ?? null,
+    plan: load.plan ?? null,
     carrierApproval: load.carrierApproval ?? null,
     rcCheck: load.rcCheck ?? null,
     checks: load.checks ?? {},

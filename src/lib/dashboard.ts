@@ -8,7 +8,7 @@ import type { Carrier } from '@/types/carrier';
 import type { DocumentRecord } from '@/types/document';
 import type { Driver } from '@/types/fleet';
 import type { Invoice } from '@/types/invoice';
-import type { LoadRecord, LoadStage } from '@/types/loadRecord';
+import type { LoadRecord, LoadStage, TrackingStatus } from '@/types/loadRecord';
 import type { Problem } from '@/types/problem';
 import { withBrokerDefaults } from '@/lib/brokers';
 import { openFollowUps } from '@/lib/calls/outcomes';
@@ -47,7 +47,18 @@ export interface Dashboard {
 
 const HOUR = 3_600_000;
 const CLOSED: LoadStage[] = ['cancelled', 'carrier_rejected', 'tonu'];
-const realStage = (l: LoadRecord): LoadStage => (l.stage === 'problem' ? (l.stageBeforeException ?? 'found') : l.stage);
+const officeStage = (l: LoadRecord): LoadStage => (l.stage === 'problem' ? (l.stageBeforeException ?? 'found') : l.stage);
+const TRIP_STAGE: Partial<Record<TrackingStatus, LoadStage>> = { going_to_pickup: 'going_to_pickup', at_pickup: 'going_to_pickup', loaded: 'loaded', in_transit: 'in_transit', at_delivery: 'in_transit', delivered: 'delivered' };
+
+/** Where the load is: the office stage, or what the driver reported when the truck is further than the paperwork. */
+export function realStage(l: LoadRecord): LoadStage {
+  const office = officeStage(l);
+  if (CLOSED.includes(office)) return office;
+  return (l.tracking?.updates ?? []).reduce((best, u) => {
+    const trip = TRIP_STAGE[u.status];
+    return trip && stageIndex(trip) > stageIndex(best) ? trip : best;
+  }, office);
+}
 const loadName = (l: LoadRecord) => `Load ${l.brokerLoadNumber || '(no #)'}`;
 const route = (l: LoadRecord) => {
   const s = l.call.stops;
@@ -91,7 +102,8 @@ export function buildDashboard(
     const invoice = invoiceOf(l);
     const sent = l.driverSheet?.versions.at(-1);
     const sheet = !sent ? ('not_sent' as const) : l.driverSheet?.acknowledgedVersion === sent.version ? ('acknowledged' as const) : ('sent' as const);
-    const flow = getWorkflow({ load: l, broker: broker ? withBrokerDefaults(broker) : null, docs: docsOf(l), sheet, invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null, now });
+    const pays = data.carriers.find((c) => c.id === l.carrierId)?.usesFactoring;
+    const flow = getWorkflow({ load: l, payTo: pays === 'yes' ? 'factoring' : pays === 'no' ? 'direct' : null, broker: broker ? withBrokerDefaults(broker) : null, docs: docsOf(l), sheet, invoice: invoice ? { state: invoiceState(invoice), dueDate: invoice.dueDate } : null, now });
     const marked = flow.steps.flatMap((s) => s.tasks).filter((t) => !t.done && t.mark?.status === 'attention' && t.status !== 'delayed');
     // Only what matters for where the load is now. Things missed earlier are listed on the load itself.
     const tasks = [...flow.delayed, ...marked].filter((t) => t.step >= flow.current && !isMarked(l, mainStepOf(t.id)));
@@ -112,7 +124,7 @@ export function buildDashboard(
     });
 
   const rcToCheck = live
-    .filter((l) => realStage(l) === 'rc_check' && rcState(l).state !== 'ok')
+    .filter((l) => officeStage(l) === 'rc_check' && rcState(l).state !== 'ok')
     .map((l) => {
       const r = rcState(l);
       return { id: l.id, title: loadName(l), detail: r.state === 'not_received' ? 'RC not received yet' : r.state === 'wrong' ? 'RC has mistakes: correction asked?' : r.state === 'stale' ? 'Load changed: check a revised RC' : 'Check every line', href: href(l), urgent: r.state === 'wrong' };

@@ -8,14 +8,15 @@ import { DOC_TYPE_LABELS, docState, isUsable } from '@/lib/documents';
 import type { NextAction } from '@/lib/loadStages';
 import { emptyTaskMark, type Tool } from '@/lib/loadWorkflow';
 import { LOAD_STAGES, stageLabel } from '@/lib/loads';
-import { MAIN_GROUPS, type MainStep, type MainStepId, type MainTask } from '@/lib/mainSteps';
+import { MAIN_STEPS, SESSIONS, currentStep, sessionOf, stepAfter, type MainStep, type MainStepId, type MainTask, type SessionId } from '@/lib/mainSteps';
 import type { DocType, DocumentRecord } from '@/types/document';
 import type { LoadStage, TaskMark, TaskStatus, TimelineNote } from '@/types/loadRecord';
-import { CopyButton, HowStrip, STATE_LOOK, STEP_ICONS, StepRing } from './visuals';
+import { CopyButton, HowStrip, SESSION_ICONS, STATE_LOOK, STEP_ICONS, StepRing } from './visuals';
 
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950';
 const labelClass = 'mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300';
 const smallButton = 'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800';
+const stepButton = 'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto';
 const short = (at: number | string) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const toLocalInput = (iso: string | null) => (iso ? new Date(Date.parse(iso) - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
 
@@ -36,38 +37,60 @@ export interface TaskActions {
   onTool: (tool: Tool) => void;
 }
 
-/** All main steps at once. Any card can be opened or marked, in any order. */
-export function StepBoard({ steps, off, onOpen, onMarkStep }: { steps: MainStep[]; off: boolean; onOpen: (id: MainStepId) => void; onMarkStep: (id: MainStepId, done: boolean) => void }) {
+const sessionDone = (steps: MainStep[]) => steps.filter((s) => s.state === 'done').length;
+
+/** Three sessions; the steps of the open one below, in order. Any card can still be opened or marked at any time. */
+export function StepBoard({ steps, last, off, onOpen, onMarkStep }: { steps: MainStep[]; last: MainStepId | null; off: boolean; onOpen: (id: MainStepId) => void; onMarkStep: (id: MainStepId, done: boolean) => void }) {
+  const next = currentStep(steps);
+  const [picked, setPicked] = useState<SessionId | null>(last && sessionOf(last));
+  const shown = picked ?? (next ? sessionOf(next) : 'paid');
+  const of = (id: SessionId) => SESSIONS.find((x) => x.id === id)!.steps.map((sid) => steps.find((x) => x.id === sid)!);
   return (
-    <div className="flex flex-col gap-6">
-      {MAIN_GROUPS.map((g) => (
-        <section key={g.title} aria-label={g.title}>
-          <h2 className="mb-2 text-sm font-semibold text-slate-600 dark:text-slate-400">{g.title}</h2>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {g.steps.map((id) => {
-              const s = steps.find((x) => x.id === id)!;
-              const look = STATE_LOOK[s.state];
-              return (
-                <li key={id} className={`relative rounded-xl border bg-white transition-colors dark:bg-slate-900 ${s.state === 'late' ? 'border-red-400 dark:border-red-800' : s.state === 'done' ? 'border-emerald-300 dark:border-emerald-900' : 'border-slate-200 hover:border-blue-400 dark:border-slate-800 dark:hover:border-blue-700'}`}>
-                  <button type="button" onClick={() => onOpen(id)} className="flex w-full items-center gap-4 rounded-xl p-4 pr-16 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
-                    <StepRing step={s} />
-                    <span className="min-w-0">
-                      <span className="block font-bold leading-tight">{s.title}</span>
-                      <span className={`mt-1 block text-sm font-medium ${look.text}`}>{s.state === 'late' ? `${s.late} late` : s.state === 'done' ? 'Done' : `${s.done} of ${s.total}`}</span>
-                    </span>
-                  </button>
-                  <MarkButton step={s} off={off} onMark={onMarkStep} />
-                  {s.warning && (
-                    <p className="flex items-start gap-1.5 border-t border-slate-100 px-4 py-2 text-sm font-medium text-red-700 dark:border-slate-800 dark:text-red-400">
-                      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {s.warning.split(':')[0]}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+    <div className="flex flex-col gap-5">
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Sessions">
+        {SESSIONS.map((x, i) => {
+          const mine = of(x.id);
+          const done = sessionDone(mine);
+          const late = mine.reduce((n, s) => n + s.late, 0);
+          const Icon = SESSION_ICONS[x.id];
+          const all = done === mine.length;
+          return (
+            <li key={x.id}>
+              <button type="button" aria-pressed={shown === x.id} onClick={() => setPicked(x.id)} className={`flex h-full w-full flex-col justify-between gap-3 rounded-xl border-2 p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:p-5 ${shown === x.id ? 'border-blue-600 bg-white dark:border-blue-500 dark:bg-slate-900' : 'border-transparent bg-slate-100 hover:border-slate-300 dark:bg-slate-800/60 dark:hover:border-slate-600'}`}>
+                <span className="flex items-center gap-3">
+                  <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${all ? 'bg-emerald-600 text-white' : shown === x.id ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300'}`}>{all ? <Check className="h-6 w-6" aria-hidden="true" /> : <Icon className="h-6 w-6" aria-hidden="true" />}</span>
+                  <span className="min-w-0"><span className="block text-lg font-bold leading-tight">{i + 1}. {x.title}</span>
+                    <span className="block text-sm text-slate-600 dark:text-slate-300">{all ? 'All done' : `${done} of ${mine.length} steps`}{late > 0 && <strong className="text-red-700 dark:text-red-400"> · {late} late</strong>}</span></span>
+                </span>
+                <span className="flex gap-1" aria-hidden="true">{mine.map((s) => <span key={s.id} className={`h-1.5 flex-1 rounded-full ${s.state === 'done' ? 'bg-emerald-500' : s.state === 'late' ? 'bg-red-500' : s.state === 'doing' ? 'bg-blue-400' : 'bg-slate-300 dark:bg-slate-600'}`} />)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={`Steps: ${SESSIONS.find((x) => x.id === shown)!.title}`}>
+        {of(shown).map((s, i) => {
+          const look = STATE_LOOK[s.state];
+          const isNext = s.id === next;
+          return (
+            <li key={s.id} className={`relative rounded-xl border bg-white transition-colors dark:bg-slate-900 ${isNext ? 'border-blue-600 ring-1 ring-blue-600 dark:border-blue-500' : s.state === 'late' ? 'border-red-400 dark:border-red-800' : s.state === 'done' ? 'border-emerald-300 dark:border-emerald-900' : 'border-slate-200 hover:border-blue-400 dark:border-slate-800 dark:hover:border-blue-700'}`}>
+              <button type="button" aria-current={isNext ? 'step' : undefined} onClick={() => onOpen(s.id)} className="flex w-full items-center gap-4 rounded-xl p-4 pr-16 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                <StepRing step={s} />
+                <span className="min-w-0">
+                  <span className="block font-bold leading-tight">{i + 1}. {s.title}</span>
+                  <span className={`mt-1 block text-sm font-medium ${look.text}`}>{s.state === 'late' ? `${s.late} late` : s.state === 'done' ? 'Done' : isNext ? `Do this now · ${s.done} of ${s.total}` : `${s.done} of ${s.total}`}</span>
+                </span>
+              </button>
+              <MarkButton step={s} off={off} onMark={onMarkStep} />
+              {s.warning && (
+                <p className="flex items-start gap-1.5 border-t border-slate-100 px-4 py-2 text-sm font-medium text-red-700 dark:border-slate-800 dark:text-red-400">
+                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {s.warning.split(':')[0]}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
@@ -76,13 +99,15 @@ export function StepBoard({ steps, off, onOpen, onMarkStep }: { steps: MainStep[
 function MarkButton({ step: s, off, onMark }: { step: MainStep; off: boolean; onMark: (id: MainStepId, done: boolean) => void }) {
   const done = s.state === 'done';
   const byTasks = done && !s.mark;
+  // Booking is a decision with its own two buttons, not a tick.
+  if (s.id === 'call' && !done) return null;
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={done}
       aria-label={`${s.title}: ${done ? 'done' : 'mark as done'}`}
-      title={byTasks ? 'All tasks are done' : done ? `Marked by ${s.mark!.by}. Press to undo` : 'Mark as done'}
+      title={byTasks ? (s.id === 'call' ? 'Booked' : 'All tasks are done') : done ? `Marked by ${s.mark!.by}. Press to undo` : 'Mark as done'}
       disabled={off || byTasks}
       onClick={() => onMark(s.id, !done)}
       className="absolute right-2 top-[26px] flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-default"
@@ -94,7 +119,7 @@ function MarkButton({ step: s, off, onMark }: { step: MainStep; off: boolean; on
   );
 }
 
-/** Small icons to jump from one step to any other. */
+/** The steps of this session, to jump from one to any other. */
 function StepRail({ steps, open, onOpen }: { steps: MainStep[]; open: MainStepId; onOpen: (id: MainStepId | null) => void }) {
   const bar = useRef<HTMLElement>(null);
   // On a phone the bar is wider than the screen: bring the open step into view.
@@ -104,14 +129,14 @@ function StepRail({ steps, open, onOpen }: { steps: MainStep[]; open: MainStepId
     if (el && at) el.scrollLeft += at.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - at.offsetWidth) / 2;
   }, [open]);
   return (
-    <nav ref={bar} aria-label="All steps" className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+    <nav ref={bar} aria-label="Steps of this session" className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
       <ul className="flex min-w-max gap-1.5">
         <li>
           <button type="button" onClick={() => onOpen(null)} className="flex h-[68px] w-[76px] flex-col items-center justify-center gap-1 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40">
             <LayoutGrid className="h-6 w-6" aria-hidden="true" /> All steps
           </button>
         </li>
-        {MAIN_GROUPS.flatMap((g) => g.steps).map((id) => {
+        {SESSIONS.find((x) => x.id === sessionOf(open))!.steps.map((id) => {
           const s = steps.find((x) => x.id === id)!;
           const Icon = STEP_ICONS[id];
           return (
@@ -150,6 +175,9 @@ export function StepScreen({
 }) {
   const [openTask, setOpenTask] = useState<string | null>(null);
   const left = s.total - s.done;
+  const nextId = stepAfter(s.id);
+  const nextTitle = MAIN_STEPS.find((x) => x.id === nextId)?.title;
+  const session = SESSIONS.find((x) => x.id === sessionOf(s.id))!;
   const row = (t: MainTask) => (
     <TaskRow key={t.id} task={t} open={openTask === t.id} onToggle={() => setOpenTask(openTask === t.id ? null : t.id)} notes={notes.filter((n) => n.taskId === t.id)} docs={t.doc ? docs.filter((d) => d.type === t.doc) : docs.filter((d) => d.note === `For: ${t.name}`)} actions={actions} hidePaper={Boolean(t.doc && s.papers.includes(t.doc))} />
   );
@@ -161,16 +189,18 @@ export function StepScreen({
         <div className="flex flex-wrap items-center gap-4">
           <StepRing step={s} size={72} />
           <div className="min-w-[180px] flex-1">
+            <p className="text-sm text-slate-600 dark:text-slate-300">{SESSIONS.indexOf(session) + 1}. {session.title}, step {session.steps.indexOf(s.id) + 1} of {session.steps.length}</p>
             <h2 className="text-xl font-bold">{s.title}</h2>
             <p className={`text-sm font-medium ${STATE_LOOK[s.state].text}`}>
               {s.mark ? `Marked done by ${s.mark.by}${left ? ` · ${left} still open below` : ''}` : s.state === 'done' ? 'Done' : `${s.done} of ${s.total}${s.late ? ` · ${s.late} late` : ''}`}
             </p>
           </div>
-          {s.mark ? (
-            <button type="button" disabled={off} onClick={() => onMarkStep(s.id, false)} className={smallButton}><Undo2 className="h-4 w-4" aria-hidden="true" /> Undo</button>
-          ) : s.state !== 'done' && (
-            <button type="button" disabled={off} onClick={() => onMarkStep(s.id, true)} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 sm:w-auto text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
-              <Check className="h-4 w-4" aria-hidden="true" /> Mark as done
+          {s.mark && <button type="button" disabled={off} onClick={() => onMarkStep(s.id, false)} className={smallButton}><Undo2 className="h-4 w-4" aria-hidden="true" /> Undo</button>}
+          {s.state === 'done' ? (
+            nextId && <button type="button" onClick={() => onOpen(nextId)} className={`${stepButton} bg-blue-600 hover:bg-blue-700`}>Next: {nextTitle} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+          ) : s.id === 'call' ? null : (
+            <button type="button" disabled={off} onClick={() => { onMarkStep(s.id, true); if (nextId) onOpen(nextId); }} className={`${stepButton} bg-emerald-700 hover:bg-emerald-800`}>
+              <Check className="h-4 w-4" aria-hidden="true" /> {nextId ? 'Done, next step' : 'Done'}
             </button>
           )}
         </div>
@@ -183,7 +213,7 @@ export function StepScreen({
       </header>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)] lg:items-start">
-        <div className={s.id === 'track' || s.id === 'broker' ? 'order-2' : 'lg:order-2'}>
+        <div className="order-2" hidden={s.total + s.extras.length === 0}>
           <section aria-label="Checklist" className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">{s.tasks.filter((t) => !BY_BUTTON.includes(t.id) || t.status === 'delayed').map(row)}</ul>
             {s.extras.length > 0 && (
@@ -195,7 +225,7 @@ export function StepScreen({
           </section>
         </div>
         <div className="flex min-w-0 flex-col gap-5 lg:order-1">
-          {s.papers.length > 0 && <Papers types={s.papers} docs={docs} off={off} onUpload={actions.onUpload} />}
+          {s.papers.length > 0 && s.total > 0 && <Papers types={s.papers} docs={docs} off={off} onUpload={actions.onUpload} />}
           {children}
         </div>
       </div>

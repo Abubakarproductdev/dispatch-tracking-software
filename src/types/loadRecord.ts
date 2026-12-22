@@ -220,6 +220,40 @@ export interface LoadClosing {
   closedBy: string;
 }
 
+/** A way to drive, typed by the dispatcher. The app has no map: it never invents a route. */
+export interface RouteOption {
+  id: string;
+  /** e.g. "I-40". */
+  name: string;
+  /** Cities on the way, as typed. */
+  via: string;
+  miles: number | null;
+  tolls: number | null;
+  /** The last weather check of this route. */
+  weather: SavedRoutePlan | null;
+}
+
+/** The end of session 1: Book, or Don't book. */
+export interface BookingDecision {
+  result: 'booked' | 'not_booked';
+  by: string;
+  at: string;
+  /** Why not. Empty when booked. */
+  reason: string;
+}
+
+/** What was worked out before and during the broker call. */
+export interface LoadPlan {
+  decision: BookingDecision | null;
+  routes: RouteOption[];
+  chosenRouteId: string | null;
+  /** Planning speed. null = the usual one. */
+  mph: number | null;
+  /** Is there a next load near the delivery? The dispatcher's own answer. */
+  reload: 'good' | 'ok' | 'poor' | null;
+  reloadNote: string;
+}
+
 export interface LoadFields {
   stage: LoadStage;
   /** The broker's own load / reference number. */
@@ -253,6 +287,7 @@ export interface LoadFields {
   /** Booking checks passed by an allowed exception, by check id. */
   bookingOverrides: Record<string, CheckOverride>;
   closing: LoadClosing | null;
+  plan: LoadPlan | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

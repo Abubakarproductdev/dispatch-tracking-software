@@ -1,5 +1,5 @@
 /**
- * A load that was just booked on the phone: an empty form with nothing guessed,
+ * A load found on a load board or told on the phone: an empty form with nothing guessed,
  * and what must be filled in before it can be saved.
  */
 import { createEmptyLoadDraft } from '@/lib/defaults';
@@ -28,7 +28,7 @@ export function draftFromLoad(load: LoadRecord): LoadDraft {
 export function phoneLoadErrors(d: LoadDraft): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!d.broker.companyName.trim()) errors.company = 'Enter the broker’s company name.';
-  if (d.rate.brokerBaseRate === null || d.rate.brokerBaseRate <= 0) errors.rate = 'Enter the rate you agreed.';
+  if (d.rate.brokerBaseRate !== null && d.rate.brokerBaseRate <= 0) errors.rate = 'Enter the rate, or leave it empty.';
   for (const s of d.stops) {
     if (!s.city.trim()) errors[`${s.id}-city`] = 'Enter the city.';
     if (!/^[A-Za-z]{2}$/.test(s.state.trim())) errors[`${s.id}-state`] = 'Enter two letters, like TX.';

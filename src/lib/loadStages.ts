@@ -9,6 +9,7 @@ import { EXCEPTION_STAGES, LOAD_STAGES, stageLabel } from '@/lib/loads';
 import { approvalState, getBookingBlockers, rcState, type BookingContext } from '@/lib/booking';
 import { bolComplete, bolProblems, hasStatus } from '@/lib/tracking';
 import { docState, isUsable, type DocState } from '@/lib/documents';
+import { isBooked } from '@/lib/deal';
 import type { DocType } from '@/types/document';
 
 /** Everything the checklist needs to know about the load and its links. */
@@ -16,7 +17,7 @@ export interface LoadContext {
   load: Pick<
     LoadFields,
     'stage' | 'brokerId' | 'carrierId' | 'truckId' | 'driverId' | 'checks' | 'call' | 'stageBeforeException' | 'carrierApproval' | 'rcCheck' | 'brokerLoadNumber'
-  > & { id: string; tracking?: LoadFields['tracking'] };
+  > & { id: string; tracking?: LoadFields['tracking']; plan?: LoadFields['plan'] };
   /** The linked broker, if it was found. */
   broker: Pick<BrokerFields, 'carrierSetups'> | null;
   /** The carrier's readiness (Carriers page). Needed for the booking check. */
@@ -74,7 +75,8 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
   ],
   waiting_carrier_ok: [
     { id: 'carrier_ok.sent', label: 'Sent the load to the carrier (route, stops, rate, extra fees, unknowns)', kind: 'tick' },
-    { id: 'carrier_ok.approved', label: 'Carrier approved this load and this rate', kind: 'auto', isDone: (x) => approvalState(x.load).state === 'approved', fixHint: 'Record the carrier’s answer in “Carrier OK” below.' },
+    { id: 'carrier_ok.approved', label: 'Carrier approved this load and this rate', kind: 'auto', isDone: (x) => approvalState(x.load).state === 'approved', fixHint: 'Ask the driver in “Call the broker”.' },
+    { id: 'carrier_ok.booked', label: 'Booked with the broker', kind: 'auto', isDone: (x) => isBooked(x.load), fixHint: 'Press Book in “Call the broker”.' },
   ],
   broker_setup: [
     { id: 'setup.broker', label: 'Broker saved on the Brokers page', kind: 'auto', isDone: (x) => Boolean(x.load.brokerId && x.broker), fixHint: 'Enter the broker on the Call Desk and press Save to Loads again.' },
@@ -82,7 +84,7 @@ const STAGE_RULES: Partial<Record<LoadStage, ItemRule[]>> = {
       id: 'setup.approved',
       label: 'Broker approved this carrier’s setup packet',
       kind: 'auto',
-      isDone: (x) => Boolean(x.broker && x.load.carrierId && getCarrierSetup(x.broker, x.load.carrierId).status === 'approved'),
+      isDone: (x) => x.load.call.terms?.packetRequired === 'no' || Boolean(x.broker && x.load.carrierId && getCarrierSetup(x.broker, x.load.carrierId).status === 'approved'),
       fixHint: 'Send the packet, then set it to Approved on the Brokers page.',
     },
   ],
@@ -357,8 +359,18 @@ export function stopTimeText(stop: Pick<CallDetails['stops'][number], 'date' | '
   return `${day} · ${times}${zone}${stop.fcfs === 'yes' ? ' · first come, first served' : ''}`;
 }
 
+/** Ticks that are not part of a stage: the ones done on official pages before the call. */
+const OTHER_CHECKS: Record<string, string> = {
+  'bc.authority_verified': 'Carrier authority checked',
+  'bc.broker_authority': 'Broker authority checked',
+  'bc.broker_credit': 'Broker credit checked',
+  'bc.permits': 'Permits checked',
+  'vet.bond': 'Broker bond checked',
+};
+
 /** The readable label of a checklist item id, e.g. "rc.matches". */
 export function checkLabel(id: string): string {
+  if (OTHER_CHECKS[id]) return OTHER_CHECKS[id];
   for (const rules of Object.values(STAGE_RULES)) {
     const rule = rules?.find((r) => r.id === id);
     if (rule) return rule.label;
