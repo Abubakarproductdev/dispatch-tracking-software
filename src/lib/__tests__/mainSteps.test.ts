@@ -7,7 +7,8 @@ import { brokerUpdateText, newsFor, newsTask } from '../driverMessages';
 import { getNextAction } from '../loadStages';
 import { loadFromCall, withLoadDefaults } from '../loads';
 import { WORKFLOW, emptyTaskMark, getWorkflow, type WorkflowContext } from '../loadWorkflow';
-import { MAIN_MARK, MAIN_STEPS, SESSIONS, currentStep, getMainSteps, stepAfter, isMarked, type MainStepId } from '../mainSteps';
+import { LOAD_STAGES } from '../loads';
+import { MAIN_MARK, MAIN_STEPS, SESSIONS, currentStep, getMainSteps, pageOf, spaceOf, stepAfter, isMarked, type MainStepId } from '../mainSteps';
 import { addUpdate, checkCallStatus } from '../tracking';
 import type { LoadRecord, TrackingStatus } from '@/types/loadRecord';
 
@@ -126,4 +127,28 @@ test('a tick does not hide an invoice that was not sent or paid', () => {
   const mark = { by: 'Abu', at: 'x' };
   x.load.checks = { ...x.load.checks, [`${MAIN_MARK}send`]: mark, [`${MAIN_MARK}money`]: mark };
   assert.deepEqual([step(x, 'send').warning, step(x, 'money').warning], ['Invoice not sent yet', 'Not paid in full yet']);
+});
+
+test('a load is in one section at a time: book, move, get paid', () => {
+  const { load } = ctx();
+  load.stage = 'found';
+  load.plan = null;
+  const pod = [{ type: 'pod' as const, status: 'received' as const }];
+  assert.equal(spaceOf(load, []), 'book');
+  load.plan = { ...emptyPlan(), decision: { result: 'booked', by: 'Abu', at: 'x', reason: '' } };
+  load.stage = 'broker_setup';
+  assert.equal(spaceOf(load, []), 'move');
+  // Papers alone do not end the trip, and a delivery without a POD is still being moved.
+  assert.equal(spaceOf(load, pod), 'move');
+  load.stage = 'delivered';
+  assert.deepEqual([spaceOf(load, []), spaceOf(load, pod)], ['move', 'paid']);
+  assert.equal(spaceOf({ ...load, checks: { [`${MAIN_MARK}delivery`]: { by: 'Abu', at: 'x' } } }, []), 'paid');
+  assert.equal(spaceOf({ ...load, stage: 'tonu' }, []), 'paid');
+  assert.equal(spaceOf({ ...load, stage: 'cancelled' }, []), 'not_booked');
+  assert.equal(spaceOf({ ...load, closing: { closedAt: 'x' } as unknown as typeof load.closing }, pod), 'closed');
+  assert.deepEqual([pageOf('not_booked'), pageOf('closed'), pageOf('move')], ['book', 'paid', 'move']);
+});
+
+test('every office stage belongs to exactly one section', () => {
+  assert.deepEqual(SESSIONS.flatMap((x) => x.stages), LOAD_STAGES.map((x) => x.id));
 });

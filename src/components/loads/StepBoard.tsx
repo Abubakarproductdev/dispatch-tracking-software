@@ -7,11 +7,11 @@ import {
 import { DOC_TYPE_LABELS, docState, isUsable } from '@/lib/documents';
 import type { NextAction } from '@/lib/loadStages';
 import { emptyTaskMark, type Tool } from '@/lib/loadWorkflow';
-import { LOAD_STAGES, stageLabel } from '@/lib/loads';
+import { stageLabel } from '@/lib/loads';
 import { MAIN_STEPS, SESSIONS, currentStep, sessionOf, stepAfter, type MainStep, type MainStepId, type MainTask, type SessionId } from '@/lib/mainSteps';
 import type { DocType, DocumentRecord } from '@/types/document';
 import type { LoadStage, TaskMark, TaskStatus, TimelineNote } from '@/types/loadRecord';
-import { CopyButton, HowStrip, SESSION_ICONS, STATE_LOOK, STEP_ICONS, StepRing } from './visuals';
+import { CopyButton, HowStrip, STATE_LOOK, STEP_ICONS, StepRing } from './visuals';
 
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950';
 const labelClass = 'mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300';
@@ -37,39 +37,22 @@ export interface TaskActions {
   onTool: (tool: Tool) => void;
 }
 
-const sessionDone = (steps: MainStep[]) => steps.filter((s) => s.state === 'done').length;
-
-/** Three sessions; the steps of the open one below, in order. Any card can still be opened or marked at any time. */
-export function StepBoard({ steps, last, off, onOpen, onMarkStep }: { steps: MainStep[]; last: MainStepId | null; off: boolean; onOpen: (id: MainStepId) => void; onMarkStep: (id: MainStepId, done: boolean) => void }) {
-  const next = currentStep(steps);
-  const [picked, setPicked] = useState<SessionId | null>(last && sessionOf(last));
-  const shown = picked ?? (next ? sessionOf(next) : 'paid');
-  const of = (id: SessionId) => SESSIONS.find((x) => x.id === id)!.steps.map((sid) => steps.find((x) => x.id === sid)!);
+/** The steps of one section only, in order. Any card can still be opened or marked at any time. */
+export function StepBoard({ space, steps, off, onOpen, onMarkStep }: { space: SessionId; steps: MainStep[]; off: boolean; onOpen: (id: MainStepId) => void; onMarkStep: (id: MainStepId, done: boolean) => void }) {
+  const session = SESSIONS.find((x) => x.id === space)!;
+  const mine = steps.filter((s) => session.steps.includes(s.id));
+  const next = currentStep(mine);
+  const after = next ? null : SESSIONS[SESSIONS.indexOf(session) + 1];
   return (
-    <div className="flex flex-col gap-5">
-      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Sessions">
-        {SESSIONS.map((x, i) => {
-          const mine = of(x.id);
-          const done = sessionDone(mine);
-          const late = mine.reduce((n, s) => n + s.late, 0);
-          const Icon = SESSION_ICONS[x.id];
-          const all = done === mine.length;
-          return (
-            <li key={x.id}>
-              <button type="button" aria-pressed={shown === x.id} onClick={() => setPicked(x.id)} className={`flex h-full w-full flex-col justify-between gap-3 rounded-xl border-2 p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:p-5 ${shown === x.id ? 'border-blue-600 bg-white dark:border-blue-500 dark:bg-slate-900' : 'border-transparent bg-slate-100 hover:border-slate-300 dark:bg-slate-800/60 dark:hover:border-slate-600'}`}>
-                <span className="flex items-center gap-3">
-                  <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${all ? 'bg-emerald-600 text-white' : shown === x.id ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300'}`}>{all ? <Check className="h-6 w-6" aria-hidden="true" /> : <Icon className="h-6 w-6" aria-hidden="true" />}</span>
-                  <span className="min-w-0"><span className="block text-lg font-bold leading-tight">{i + 1}. {x.title}</span>
-                    <span className="block text-sm text-slate-600 dark:text-slate-300">{all ? 'All done' : `${done} of ${mine.length} steps`}{late > 0 && <strong className="text-red-700 dark:text-red-400"> · {late} late</strong>}</span></span>
-                </span>
-                <span className="flex gap-1" aria-hidden="true">{mine.map((s) => <span key={s.id} className={`h-1.5 flex-1 rounded-full ${s.state === 'done' ? 'bg-emerald-500' : s.state === 'late' ? 'bg-red-500' : s.state === 'doing' ? 'bg-blue-400' : 'bg-slate-300 dark:bg-slate-600'}`} />)}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={`Steps: ${SESSIONS.find((x) => x.id === shown)!.title}`}>
-        {of(shown).map((s, i) => {
+    <div className="flex flex-col gap-4">
+      {after && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+          <p className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200"><Check className="h-5 w-5" aria-hidden="true" /> All steps here are done</p>
+          <button type="button" onClick={() => onOpen(after.steps[0])} className={`${stepButton} bg-blue-600 hover:bg-blue-700`}>Go to {after.title} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+        </div>
+      )}
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={`Steps: ${session.title}`}>
+        {mine.map((s, i) => {
           const look = STATE_LOOK[s.state];
           const isNext = s.id === next;
           return (
@@ -119,7 +102,7 @@ function MarkButton({ step: s, off, onMark }: { step: MainStep; off: boolean; on
   );
 }
 
-/** The steps of this session, to jump from one to any other. */
+/** The steps of this section, to jump from one to any other. */
 function StepRail({ steps, open, onOpen }: { steps: MainStep[]; open: MainStepId; onOpen: (id: MainStepId | null) => void }) {
   const bar = useRef<HTMLElement>(null);
   // On a phone the bar is wider than the screen: bring the open step into view.
@@ -129,7 +112,7 @@ function StepRail({ steps, open, onOpen }: { steps: MainStep[]; open: MainStepId
     if (el && at) el.scrollLeft += at.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - at.offsetWidth) / 2;
   }, [open]);
   return (
-    <nav ref={bar} aria-label="Steps of this session" className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+    <nav ref={bar} aria-label="Steps" className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
       <ul className="flex min-w-max gap-1.5">
         <li>
           <button type="button" onClick={() => onOpen(null)} className="flex h-[68px] w-[76px] flex-col items-center justify-center gap-1 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40">
@@ -176,8 +159,10 @@ export function StepScreen({
   const [openTask, setOpenTask] = useState<string | null>(null);
   const left = s.total - s.done;
   const nextId = stepAfter(s.id);
-  const nextTitle = MAIN_STEPS.find((x) => x.id === nextId)?.title;
   const session = SESSIONS.find((x) => x.id === sessionOf(s.id))!;
+  // After the last step here the work goes on in the next section, on its own page.
+  const leaves = nextId && sessionOf(nextId) !== session.id ? SESSIONS.find((x) => x.id === sessionOf(nextId))! : null;
+  const nextTitle = MAIN_STEPS.find((x) => x.id === nextId)?.title;
   const row = (t: MainTask) => (
     <TaskRow key={t.id} task={t} open={openTask === t.id} onToggle={() => setOpenTask(openTask === t.id ? null : t.id)} notes={notes.filter((n) => n.taskId === t.id)} docs={t.doc ? docs.filter((d) => d.type === t.doc) : docs.filter((d) => d.note === `For: ${t.name}`)} actions={actions} hidePaper={Boolean(t.doc && s.papers.includes(t.doc))} />
   );
@@ -189,7 +174,7 @@ export function StepScreen({
         <div className="flex flex-wrap items-center gap-4">
           <StepRing step={s} size={72} />
           <div className="min-w-[180px] flex-1">
-            <p className="text-sm text-slate-600 dark:text-slate-300">{SESSIONS.indexOf(session) + 1}. {session.title}, step {session.steps.indexOf(s.id) + 1} of {session.steps.length}</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Step {session.steps.indexOf(s.id) + 1} of {session.steps.length}</p>
             <h2 className="text-xl font-bold">{s.title}</h2>
             <p className={`text-sm font-medium ${STATE_LOOK[s.state].text}`}>
               {s.mark ? `Marked done by ${s.mark.by}${left ? ` · ${left} still open below` : ''}` : s.state === 'done' ? 'Done' : `${s.done} of ${s.total}${s.late ? ` · ${s.late} late` : ''}`}
@@ -197,10 +182,10 @@ export function StepScreen({
           </div>
           {s.mark && <button type="button" disabled={off} onClick={() => onMarkStep(s.id, false)} className={smallButton}><Undo2 className="h-4 w-4" aria-hidden="true" /> Undo</button>}
           {s.state === 'done' ? (
-            nextId && <button type="button" onClick={() => onOpen(nextId)} className={`${stepButton} bg-blue-600 hover:bg-blue-700`}>Next: {nextTitle} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+            nextId && <button type="button" onClick={() => onOpen(nextId)} className={`${stepButton} bg-blue-600 hover:bg-blue-700`}>{leaves ? `Go to ${leaves.title}` : `Next: ${nextTitle}`} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
           ) : s.id === 'call' ? null : (
             <button type="button" disabled={off} onClick={() => { onMarkStep(s.id, true); if (nextId) onOpen(nextId); }} className={`${stepButton} bg-emerald-700 hover:bg-emerald-800`}>
-              <Check className="h-4 w-4" aria-hidden="true" /> {nextId ? 'Done, next step' : 'Done'}
+              <Check className="h-4 w-4" aria-hidden="true" /> {leaves ? `Done, go to ${leaves.title}` : nextId ? 'Done, next step' : 'Done'}
             </button>
           )}
         </div>
@@ -399,16 +384,19 @@ function TaskDetails({ task: t, notes, docs, actions, hidePaper }: { task: MainT
 }
 
 /** Where the load officially stands. Only this bar is checked before it moves; the steps are free. */
-export function StageBar({ stage, workStage, next, moveLabel, onMove, busy }: { stage: LoadStage; workStage: LoadStage; next: NextAction; moveLabel: string | null; onMove: () => void; busy: boolean }) {
-  const at = LOAD_STAGES.findIndex((s) => s.id === workStage);
+export function StageBar({ space, stage, workStage, next, moveLabel, onMove, busy }: { space: SessionId; stage: LoadStage; workStage: LoadStage; next: NextAction; moveLabel: string | null; onMove: () => void; busy: boolean }) {
+  // Only the stages of this section. The others have their own page.
+  const own = SESSIONS.find((x) => x.id === space)!.stages;
+  const at = own.indexOf(workStage);
+  if (at < 0) return null;
   const stopped = stage !== workStage;
   const problems = next.missing.some((m) => m.isProblem);
   return (
     <section aria-label="Stage" className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <p className="shrink-0 text-sm"><span className="text-slate-500 dark:text-slate-400">Stage </span><strong>{stageLabel(stage)}</strong></p>
-        <ol className="flex min-w-[160px] flex-1 gap-1" aria-label={`Stage ${at + 1} of ${LOAD_STAGES.length}`}>
-          {LOAD_STAGES.map((s, i) => <li key={s.id} title={s.label} className={`h-2 flex-1 rounded-sm ${i < at || workStage === 'paid' ? 'bg-emerald-500' : i === at ? (stopped ? 'bg-red-500' : 'bg-blue-600') : 'bg-slate-200 dark:bg-slate-700'}`} />)}
+        <ol className="flex min-w-[160px] flex-1 gap-1" aria-label={`Stage ${at + 1} of ${own.length}`}>
+          {own.map((s, i) => <li key={s} title={stageLabel(s)} className={`h-2 flex-1 rounded-sm ${i < at || workStage === 'paid' ? 'bg-emerald-500' : i === at ? (stopped ? 'bg-red-500' : 'bg-blue-600') : 'bg-slate-200 dark:bg-slate-700'}`} />)}
         </ol>
         {moveLabel ? (
           <button type="button" disabled={busy} onClick={onMove} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{moveLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>

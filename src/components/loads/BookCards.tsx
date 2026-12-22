@@ -23,7 +23,7 @@ interface CardProps {
   load: LoadRecord;
   yourName: string;
   busy: boolean;
-  onSave: (fields: Partial<LoadFields>, reason: string) => Promise<void> | void;
+  onSave: (fields: Partial<LoadFields>, reason: string) => Promise<unknown> | void;
   /** Typed but not saved yet, so going to another step can save it. null = nothing. */
   onDraft: (draft: Draft | null) => void;
 }
