@@ -1,0 +1,301 @@
+/**
+ * HERE: exact addresses (Geocoding v7) and truck routes with tolls and traffic (Routing v8). Server only.
+ * The key comes from HERE_API_KEY in the .env file. It never reaches the browser, a log or an error text.
+ */
+import { cached } from '@/lib/weather/budget';
+import type { LatLon, TripPlace } from '@/types/trip';
+import { decodeFlex } from './geo';
+import type { TruckSize } from './trucks';
+
+export const hereKey = (): string | null => (process.env.HERE_API_KEY ?? process.env.Here_api ?? '').trim() || null;
+
+/** An error with a message the dispatcher can read. */
+export class RouteError extends Error {}
+
+const METERS_PER_MILE = 1609.344;
+
+async function getJson<T>(url: URL, what: string): Promise<T> {
+  const key = hereKey();
+  if (!key) throw new RouteError('Truck routes are not connected yet: add HERE_API_KEY to the .env file.');
+  url.searchParams.set('apiKey', key);
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000), cache: 'no-store' }).catch(() => {
+    throw new RouteError(`${what} did not answer. Check the internet connection and try again.`);
+  });
+  if (response.status === 401 || response.status === 403) throw new RouteError('HERE did not accept the key. Check HERE_API_KEY in the .env file, then restart the app.');
+  if (response.status === 429) throw new RouteError('The HERE limit is used up for now. Try again later.');
+  const body = (await response.json().catch(() => null)) as T | null;
+  if (!response.ok || !body) throw new RouteError(`${what} answered with an error (${response.status}). Check the addresses.`);
+  return body;
+}
+
+// ---------------------------------------------------------------------------
+// Addresses
+// ---------------------------------------------------------------------------
+
+interface HereItem {
+  title?: string;
+  resultType?: string;
+  address?: { label?: string };
+  position?: { lat: number; lng: number };
+  /** Where a vehicle gets in: better for a route than the middle of the building. */
+  access?: { lat: number; lng: number }[];
+  timeZone?: { name?: string };
+  scoring?: { queryScore?: number };
+}
+
+const EXACT = new Set(['houseNumber', 'place', 'intersection']);
+
+/** The first answer of an address search. null = not found, or too different from what was asked. */
+export function readPlace(body: { items?: HereItem[] }): TripPlace | null {
+  const item = body.items?.[0];
+  const spot = item?.access?.[0] ?? item?.position;
+  if (!item || !spot || (item.scoring?.queryScore ?? 1) < 0.5) return null;
+  return {
+    label: (item.address?.label ?? item.title ?? '').replace(/, United States$/, ''),
+    exact: EXACT.has(item.resultType ?? '') && (item.scoring?.queryScore ?? 1) >= 0.8,
+    lat: spot.lat, lon: spot.lng, timeZone: item.timeZone?.name ?? '',
+  };
+}
+
+const COORDS = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
+
+export async function findAddress(text: string): Promise<TripPlace | null> {
+  const point = text.match(COORDS);
+  return cached(`here:place:${text.trim().toLowerCase()}`, 60 * 24, async () => {
+    const url = new URL(point ? 'https://revgeocode.search.hereapi.com/v1/revgeocode' : 'https://geocode.search.hereapi.com/v1/geocode');
+    if (point) url.searchParams.set('at', `${point[1]},${point[2]}`);
+    else {
+      url.searchParams.set('q', text.trim());
+      url.searchParams.set('in', 'countryCode:USA,CAN,MEX');
+    }
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('show', 'tz');
+    url.searchParams.set('lang', 'en-US');
+    const found = readPlace(await getJson<{ items?: HereItem[] }>(url, 'The address search'));
+    return found && point ? { ...found, exact: true, lat: Number(point[1]), lon: Number(point[2]) } : found;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------------------
+
+interface HerePrice { type?: string; currency?: string; value?: number; minimum?: number; maximum?: number }
+interface HereSpan {
+  offset: number;
+  duration?: number;
+  length?: number;
+  stateCode?: string;
+  notices?: number[];
+  incidents?: number[];
+  routeNumbers?: { value: string }[];
+  names?: { value: string }[];
+}
+interface HereSection {
+  polyline: string;
+  summary: { duration: number; length: number; baseDuration?: number };
+  spans?: HereSpan[];
+  notices?: { title?: string; code?: string; severity?: string; details?: Record<string, unknown>[] }[];
+  incidents?: { type?: string; criticality?: string; description?: string; validFrom?: string; validUntil?: string }[];
+  tolls?: { fares?: { id?: string; price?: HerePrice; convertedPrice?: HerePrice; pass?: unknown }[] }[];
+}
+export interface HereRoutes {
+  routes?: { id: string; routeLabels?: { name?: { value?: string } }[]; sections: HereSection[] }[];
+  notices?: { title?: string; code?: string }[];
+}
+
+export interface RoadIncident {
+  type: string;
+  major: boolean;
+  text: string;
+  where: string;
+  minute: number;
+  from: number | null;
+  until: number | null;
+}
+
+/** A route as the map service gave it, before the weather and the clock are added. */
+export interface RawRoute {
+  id: string;
+  name: string;
+  points: LatLon[];
+  /** Driving minutes from the start at each point. */
+  minutes: number[];
+  miles: number;
+  driveMinutes: number;
+  delayMinutes: number;
+  /** Driving minutes of each leg (more than one when there are stops on the way). */
+  legMinutes: number[];
+  tollLow: number | null;
+  tollHigh: number | null;
+  limits: string[];
+  incidents: RoadIncident[];
+}
+
+/** The truck's size goes into every request, so a truck never gets a car route. */
+export function routeUrl(places: LatLon[], size: TruckSize, opts: { departAt: number; alternatives: number; tolls: boolean }): URL {
+  const url = new URL('https://router.hereapi.com/v8/routes');
+  const q = url.searchParams;
+  const point = (p: LatLon) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
+  q.set('transportMode', size.mode);
+  q.set('origin', point(places[0]));
+  q.set('destination', point(places[places.length - 1]));
+  for (const via of places.slice(1, -1)) q.append('via', point(via));
+  q.set('departureTime', new Date(opts.departAt).toISOString().replace(/\.\d+Z$/, 'Z'));
+  q.set('return', ['polyline', 'summary', 'incidents', 'routeLabels', ...(opts.tolls ? ['tolls'] : [])].join(','));
+  q.set('spans', 'notices,incidents,stateCode,duration,length,routeNumbers,names');
+  q.set('lang', 'en-US');
+  if (opts.tolls) q.set('currency', 'USD');
+  // Other ways can only be asked for between two places.
+  if (places.length === 2 && opts.alternatives) q.set('alternatives', String(opts.alternatives));
+  q.set('vehicle[speedCap]', (size.topMph * 0.44704).toFixed(2));
+  if (size.mode === 'truck') {
+    q.set('vehicle[height]', String(Math.ceil(size.heightIn * 2.54)));
+    q.set('vehicle[width]', String(Math.ceil(size.widthIn * 2.54)));
+    q.set('vehicle[length]', String(Math.ceil(size.lengthFt * 30.48)));
+    q.set('vehicle[grossWeight]', String(Math.ceil(size.grossLbs * 0.45359237)));
+    q.set('vehicle[axleCount]', String(size.axles));
+    q.set('vehicle[trailerCount]', String(size.trailers));
+  }
+  return url;
+}
+
+const roadOf = (s: HereSpan) => [s.routeNumbers?.[0]?.value ?? s.names?.[0]?.value ?? '', s.stateCode ?? ''].filter(Boolean).join(', ');
+
+/** "Height limit 12 ft 6 in on Main St, GA" */
+function limitText(n: NonNullable<HereSection['notices']>[number], where: string): string {
+  const feet = (v: unknown) => {
+    const inches = Math.round(Number(v) / 2.54);
+    return `${Math.floor(inches / 12)} ft ${inches % 12} in`;
+  };
+  const parts = (n.details ?? []).flatMap((d) => {
+    const kg = (d.maxWeight as { value?: number } | undefined)?.value ?? (d.maxGrossWeight as number | undefined);
+    return [
+      d.maxHeight && `height limit ${feet(d.maxHeight)}`,
+      d.maxWidth && `width limit ${feet(d.maxWidth)}`,
+      d.maxLength && `length limit ${feet(d.maxLength)}`,
+      kg && `weight limit ${Math.round(kg / 0.45359237).toLocaleString('en-US')} lbs`,
+    ].filter((x): x is string => Boolean(x));
+  });
+  const what = parts.length ? [...new Set(parts)].join(', ') : (n.title ?? 'Road not allowed for this truck').replace(/\.$/, '');
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)}${where ? ` on ${where}` : ''}`;
+}
+
+/** All tolls of a section. null = at least one toll has no price. */
+function tollsOf(section: HereSection, seen: Set<string>): { low: number; high: number } | null {
+  if ((section.notices ?? []).some((n) => /^tollsData/.test(n.code ?? ''))) return null;
+  let low = 0;
+  let high = 0;
+  for (const toll of section.tolls ?? []) {
+    const all = toll.fares ?? [];
+    // One fare can cover several toll points: count it once.
+    if (all.length && all.every((f) => f.id && seen.has(f.id))) continue;
+    for (const f of all) if (f.id) seen.add(f.id);
+    // A pass for many trips is not the price of this trip.
+    const single = all.filter((f) => !f.pass);
+    const prices = (single.length ? single : all)
+      .map((f) => f.convertedPrice ?? f.price)
+      .filter((p): p is HerePrice => p?.currency === 'USD')
+      .flatMap((p) => [p.value, p.minimum, p.maximum].filter((n): n is number => typeof n === 'number'));
+    if (!prices.length) return null;
+    low += Math.min(...prices);
+    high += Math.max(...prices);
+  }
+  return { low, high };
+}
+
+const time = (t: string | undefined) => (t && Number.isFinite(Date.parse(t)) ? Date.parse(t) : null);
+const round = (n: number, digits = 0) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/** HERE's answer in one simple shape. What HERE does not say stays unknown. */
+export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
+  return (body.routes ?? []).map((route) => {
+    const points: LatLon[] = [];
+    const minutes: number[] = [];
+    const limits = new Set<string>();
+    const incidents: RoadIncident[] = [];
+    const roads = new Map<string, number>();
+    const fares = new Set<string>();
+    const legMinutes: number[] = [];
+    let low: number | null = withTolls ? 0 : null;
+    let high: number | null = low;
+    let before = 0; // seconds driven before this section
+    let base = 0;
+    let meters = 0;
+
+    for (const section of route.sections) {
+      const line = decodeFlex(section.polyline);
+      const spans = section.spans ?? [];
+      const total = section.summary.duration;
+      const spanTotal = spans.reduce((sum, s) => sum + (s.duration ?? 0), 0);
+      const scale = spanTotal > 0 ? total / spanTotal : 0;
+      const times = line.map((_, i) => (line.length > 1 ? (i / (line.length - 1)) * total : 0));
+      const seenIncidents = new Set<number>();
+      let at = 0;
+      spans.forEach((span, i) => {
+        const end = spans[i + 1]?.offset ?? line.length - 1;
+        const length = (span.duration ?? 0) * scale;
+        if (scale) for (let p = span.offset; p <= end && p < line.length; p++) times[p] = at + (end > span.offset ? (length * (p - span.offset)) / (end - span.offset) : 0);
+        const where = roadOf(span);
+        const road = span.routeNumbers?.[0]?.value;
+        if (road) roads.set(road, (roads.get(road) ?? 0) + (span.length ?? 0));
+        for (const index of span.notices ?? []) {
+          const n = section.notices?.[index];
+          if (n?.severity === 'critical') limits.add(limitText(n, where));
+        }
+        for (const index of span.incidents ?? []) {
+          const x = section.incidents?.[index];
+          if (!x || seenIncidents.has(index)) continue;
+          seenIncidents.add(index);
+          incidents.push({
+            type: x.type ?? 'other', major: x.criticality === 'critical' || x.criticality === 'major', text: x.description ?? '', where,
+            minute: (before + at) / 60, from: time(x.validFrom), until: time(x.validUntil),
+          });
+        }
+        at += length;
+      });
+      const placed = new Set(spans.flatMap((s) => s.notices ?? []));
+      (section.notices ?? []).forEach((n, i) => {
+        if (n.severity === 'critical' && !placed.has(i)) limits.add(limitText(n, ''));
+      });
+      if (withTolls) {
+        const toll = tollsOf(section, fares);
+        low = toll && low !== null ? low + toll.low : null;
+        high = toll && high !== null ? high + toll.high : null;
+      }
+      line.forEach((p, i) => {
+        points.push(p);
+        minutes.push((before + times[i]) / 60);
+      });
+      before += total;
+      base += section.summary.baseDuration ?? total;
+      meters += section.summary.length;
+      legMinutes.push(total / 60);
+    }
+    const labels = [...new Set((route.routeLabels ?? []).map((l) => l.name?.value).filter((v): v is string => Boolean(v)))];
+    const longest = [...roads.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
+    return {
+      id: route.id,
+      name: (labels.length ? labels : longest).join(' and ') || 'Local roads',
+      points, minutes,
+      miles: round(meters / METERS_PER_MILE, 1),
+      driveMinutes: Math.round(before / 60),
+      delayMinutes: Math.max(0, Math.round((before - base) / 60)),
+      legMinutes,
+      tollLow: low === null ? null : round(low, 2),
+      tollHigh: high === null ? null : round(high, 2),
+      limits: [...limits],
+      incidents,
+    };
+  });
+}
+
+export async function findRoutes(places: LatLon[], size: TruckSize, opts: { departAt: number; alternatives: number; tolls: boolean }): Promise<RawRoute[]> {
+  const url = routeUrl(places, size, opts);
+  // Traffic changes, so the answer is only kept for a few minutes.
+  const key = `here:route:${url.search.replace(/departureTime=[^&]+/, `t=${Math.round(opts.departAt / 600_000)}`)}`;
+  const body = await cached(key, 10, () => getJson<HereRoutes>(url, 'The truck-route service'));
+  const routes = readRoutes(body, opts.tolls);
+  if (!routes.length) throw new RouteError('No road was found between these places for this truck. Check the addresses.');
+  return routes;
+}

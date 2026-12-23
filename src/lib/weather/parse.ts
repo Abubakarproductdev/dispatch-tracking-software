@@ -2,7 +2,7 @@
  * Turns Xweather and Tomorrow.io answers into the app's own weather shape. Pure: no network.
  * Field names follow each provider's documented response (US units requested).
  */
-import type { Precip, WxAlert, WxDay, WxHour, WxRoadIndex } from '@/types/weather';
+import type { Precip, WxAlert, WxDay, WxHour, WxRoadIndex, WxSurface } from '@/types/weather';
 
 type Raw = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -128,6 +128,15 @@ export function readXweatherRoad(p: Raw): WxRoadIndex | null {
   const at = str(p.dateTimeISO);
   if (!at || (summary !== 'GREEN' && summary !== 'YELLOW' && summary !== 'RED')) return null;
   return { at: new Date(at).toISOString(), summary };
+}
+
+const SURFACES: WxSurface[] = ['DRY', 'MOIST', 'WET', 'SLUSH', 'SNOW', 'ICE'];
+
+/** One hour of the road-surface forecast. */
+export function readXweatherSurface(p: Raw): { at: number; state: WxSurface } | null {
+  const at = Date.parse(str(p.dateTimeISO));
+  const state = SURFACES.find((s) => s === str(((p.roadSurface ?? {}) as Raw).condition).toUpperCase());
+  return state && Number.isFinite(at) ? { at, state } : null;
 }
 
 // ---------------------------------------------------------------------------

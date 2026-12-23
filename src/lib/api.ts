@@ -3,6 +3,7 @@
  * Pages use these instead of calling fetch() directly.
  */
 import { todayLocal } from '@/lib/carrierReadiness';
+import type { TripRequest, TripResponse } from '@/types/trip';
 import type { FinishResult, StartCall } from '@/lib/calls/server';
 import type { CallFields, CallRecord } from '@/types/call';
 import type { RouteWeatherResponse, UsageView, WaypointInput } from '@/types/weather';
@@ -99,4 +100,8 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 /** Which weather providers are connected and how much of their limits is used. Keys never reach the browser. */
 export const fetchWeatherStatus = () => request<{ usage: UsageView[] }>('/api/weather/status');
+/** Is the truck-route service connected? */
+export const fetchTripStatus = () => request<{ connected: boolean }>('/api/trip');
+/** Times, all ways, tolls, traffic and ice for a load. Takes some seconds. */
+export const planTripOnMap = (input: TripRequest) => request<TripResponse>('/api/trip', post(input));
 export const checkRouteWeather = (waypoints: WaypointInput[]) => request<RouteWeatherResponse>('/api/weather/route', post({ waypoints }));

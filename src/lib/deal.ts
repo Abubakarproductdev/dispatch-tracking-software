@@ -4,16 +4,16 @@
  */
 import { approvalState, stageIndex, zonedToUtc } from '@/lib/booking';
 import type { BookingCheckItem } from '@/lib/bookingCheck';
-import { roundCurrency } from '@/lib/calculations';
 import { planTrip, type TripPlan } from '@/lib/hos';
+import { tripKey } from '@/lib/routing/trip';
 import { STOP_MINUTES } from '@/lib/weather/routeInputs';
 import type { RateStats } from '@/lib/market';
-import type { CallDetails, LoadFields, LoadPlan, RouteOption } from '@/types/loadRecord';
+import type { CallDetails, LoadFields, LoadPlan } from '@/types/loadRecord';
 
 export const PLAN_MPH = 50;
 
 export function emptyPlan(): LoadPlan {
-  return { decision: null, routes: [], chosenRouteId: null, mph: null, reload: null, reloadNote: '' };
+  return { decision: null, routes: [], chosenRouteId: null, trip: null, mph: null, reload: null, reloadNote: '' };
 }
 
 /** Did the dispatcher press Book? Loads from before the Book button count from the packet stage on. */
@@ -59,49 +59,20 @@ export function tripFit(call: Pick<CallDetails, 'stops'>, miles: number | null, 
   };
 }
 
-// ---------------------------------------------------------------------------
-// Routes the dispatcher typed
-// ---------------------------------------------------------------------------
-
-/** "Amarillo TX, Albuquerque, NM" → ["Amarillo, TX", "Albuquerque, NM"]. ZIP codes stay as they are. */
-export function viaPlaces(text: string): string[] {
-  const out: string[] = [];
-  for (const part of text.split(/[,;>\n]/).map((x) => x.trim()).filter(Boolean)) {
-    if (/^[A-Za-z]{2}$/.test(part) && out.length && !out[out.length - 1].includes(',')) out[out.length - 1] += `, ${part.toUpperCase()}`;
-    else out.push(part.replace(/^(.*[A-Za-z.])\s+([A-Za-z]{2})$/, (_, city: string, state: string) => `${city}, ${state.toUpperCase()}`));
-  }
-  return out;
-}
-
-export interface RouteScore {
-  id: string;
-  driveMinutes: number | null;
-  /** Miles × running cost + tolls. null while the miles or the running cost are unknown. */
-  cost: number | null;
-  onTime: boolean | null;
-  best: boolean;
-}
-
 /**
- * Compares the typed routes. Best = no severe weather, then on time, then the lowest cost (or miles).
- * It only ranks what was typed: the app has no map and does not know closures, traffic or truck limits.
+ * Minutes left over on the whole trip: at the pickup or at the delivery, whichever is tighter. Negative = late.
+ * null = not known. The map service's answer wins, as long as the load is still the same as when it was asked.
  */
-export function scoreRoutes(routes: RouteOption[], call: Pick<CallDetails, 'stops'>, mph: number | null, costPerMile: number | null): RouteScore[] {
-  const scored = routes.map((r) => {
-    const fit = tripFit(call, r.miles, mph);
-    return {
-      id: r.id,
-      driveMinutes: r.miles && mph ? Math.round((r.miles / mph) * 60) : null,
-      cost: r.miles && costPerMile ? roundCurrency(r.miles * costPerMile + (r.tolls ?? 0)) : null,
-      onTime: fit ? fit.spare >= 0 : null,
-      // Safety first: a late appointment can be moved, dangerous weather cannot.
-      bad: Number(r.weather?.level === 'red') * 2 + Number(fit !== null && fit.spare < 0),
-      size: r.miles ? (costPerMile ? r.miles * costPerMile + (r.tolls ?? 0) : r.miles) : Infinity,
-    };
-  });
-  const usable = scored.filter((r) => Number.isFinite(r.size));
-  const best = usable.length > 1 ? [...usable].sort((a, b) => a.bad - b.bad || a.size - b.size)[0].id : null;
-  return scored.map(({ id, driveMinutes, cost, onTime }) => ({ id, driveMinutes, cost, onTime, best: id === best }));
+export function timeLeft(load: Pick<LoadFields, 'call'> & { plan?: LoadPlan | null }): number | null {
+  const trip = load.plan?.trip;
+  const route = load.plan?.routes.find((r) => r.id === load.plan?.chosenRouteId)?.facts;
+  if (trip && route) {
+    if (trip.key !== tripKey(load.call, trip.from, trip.kind, trip.driveHoursLeft)) return null;
+    const known = [trip.pickupSpare, route.spare].filter((n): n is number => n !== null);
+    const least = known.length ? Math.min(...known) : null;
+    return known.length === 2 || (least !== null && least < 0) ? least : null;
+  }
+  return tripFit(load.call, load.call.miles.loadedMiles, load.plan?.mph ?? PLAN_MPH)?.spare ?? null;
 }
 
 // ---------------------------------------------------------------------------

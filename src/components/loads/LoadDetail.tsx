@@ -26,7 +26,8 @@ import type { Driver, Truck } from '@/types/fleet';
 import type { CallDetails, CarrierApproval, LoadFields, LoadRecord, LoadStage, TimelineNote, TrackingLog, TrackingStatus } from '@/types/loadRecord';
 import { stageTone } from './LoadsPage';
 import { RcCheckCard } from './BookingCards';
-import { BrokerVetCard, RateCard, RouteTimeCard, type Draft } from './BookCards';
+import { BrokerVetCard, RateCard, type Draft } from './BookCards';
+import { TripCard } from './TripCard';
 import { DealCard, type DriverAnswer } from './DealCard';
 import { NextLoadCard, PayToCard } from './PaidCards';
 import { DriverSheetCard, sheetForLoad } from './DriverSheet';
@@ -655,14 +656,14 @@ export function LoadDetail({ id, space }: { id: string; space: SessionId }) {
         );
       case 'route_time':
         return (
-          <RouteTimeCard
+          <TripCard
             load={load}
             yourName={yourName}
             busy={busy}
+            truck={trucks.find((t) => t.id === load.truckId) ?? null}
             costPerMile={c.rate.operatingCostPerMile ?? trucks.find((t) => t.id === load.truckId)?.operatingCostPerMile ?? null}
             onSave={save}
             onDraft={keepDraft}
-            onOpenRoute={() => openTab('route')}
           />
         );
       case 'rate_check':

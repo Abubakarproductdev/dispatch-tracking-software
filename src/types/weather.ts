@@ -65,6 +65,9 @@ export interface WxRoadIndex {
   summary: 'GREEN' | 'YELLOW' | 'RED';
 }
 
+/** What the road surface is expected to be (Xweather road forecast, next 24 hours). */
+export type WxSurface = 'DRY' | 'MOIST' | 'WET' | 'SLUSH' | 'SNOW' | 'ICE';
+
 /** What one provider said about one place. `ok: false` = the request failed; the reason is in `error`. */
 export interface ProviderReport {
   provider: WeatherProvider;

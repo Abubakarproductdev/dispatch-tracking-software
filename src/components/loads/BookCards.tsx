@@ -1,25 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CloudSun, ExternalLink, Loader2, Plus, Route, Trash2, TriangleAlert } from 'lucide-react';
-import { useNow } from '@/components/ui/useNow';
-import { checkRouteWeather } from '@/lib/api';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ExternalLink } from 'lucide-react';
 import { emptyTerms } from '@/lib/calls/brokerFields';
 import { calculateLoadRate } from '@/lib/calculations';
-import { PLAN_MPH, emptyPlan, realisticRate, scoreRoutes, tripFit, viaPlaces } from '@/lib/deal';
+import { emptyPlan, realisticRate } from '@/lib/deal';
 import { ageText, historyFromLoad, marketHistory, type HistoryRecord } from '@/lib/market';
-import { planFromWeather, waypointsVia } from '@/lib/weather/routeInputs';
 import { amountPaid } from '@/lib/invoices';
 import { todayLocal } from '@/lib/carrierReadiness';
 import type { Broker } from '@/types/broker';
 import type { Truck } from '@/types/fleet';
 import type { Invoice } from '@/types/invoice';
-import type { LoadFields, LoadRecord, RouteOption } from '@/types/loadRecord';
-import { Field, Tile, buttonClass, cardClass, numberText, outlineClass, primaryClass, toNumber, usd } from './fields';
+import type { LoadFields, LoadRecord } from '@/types/loadRecord';
+import { Field, Tile, cardClass, numberText, outlineClass, primaryClass, toNumber, usd } from './fields';
 import { CopyButton } from './visuals';
 
-interface CardProps {
+export interface CardProps {
   load: LoadRecord;
   yourName: string;
   busy: boolean;
@@ -32,166 +29,6 @@ export interface Draft {
   reason: string;
 }
 
-const hours = (minutes: number) => `${Math.floor(Math.abs(minutes) / 60)} h${Math.abs(minutes) % 60 ? ` ${Math.round(Math.abs(minutes) % 60)} min` : ''}`;
-const at = (ms: number, timeZone: string) => new Date(ms).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: timeZone || 'UTC', ...(timeZone ? { timeZoneName: 'short' } : {}) });
-const PART_COLORS = { work: 'bg-slate-400', drive: 'bg-blue-600', break: 'bg-amber-400', rest: 'bg-indigo-300 dark:bg-indigo-500', restart: 'bg-indigo-500 dark:bg-indigo-300' } as const;
-const PART_NAMES = { work: 'Loading', drive: 'Driving', break: 'Short break', rest: 'Sleep', restart: '34 h rest' } as const;
-type Part = keyof typeof PART_COLORS;
-const lengthOf = (p: { start: number; end: number }) => (p.end - p.start) / 60_000;
-
-const newRoute = (name: string, miles: number | null): RouteOption => ({ id: crypto.randomUUID(), name, via: '', miles, tolls: null, weather: null });
-const WEATHER_LOOK = { green: 'text-emerald-700 dark:text-emerald-400', amber: 'text-amber-800 dark:text-amber-300', red: 'text-red-700 dark:text-red-400' };
-const WEATHER_WORD = { green: 'No bad weather found', amber: 'Be careful', red: 'Dangerous weather' };
-
-/** Session 1, step 2: is there enough time, and which way to drive. */
-export function RouteTimeCard({ load, yourName, busy, onSave, onDraft, costPerMile, onOpenRoute }: CardProps & { costPerMile: number | null; onOpenRoute: () => void }) {
-  const { miles, stops } = load.call;
-  const plan = load.plan ?? emptyPlan();
-  const [dead, setDead] = useState(numberText(miles.deadheadToPickup));
-  const [loaded, setLoaded] = useState(numberText(miles.loadedMiles));
-  const [mph, setMph] = useState(String(plan.mph ?? PLAN_MPH));
-  const [routes, setRoutes] = useState<RouteOption[]>(plan.routes);
-  const [checking, setChecking] = useState<string | null>(null);
-  const [problem, setProblem] = useState('');
-  const now = useNow();
-  // The weather takes some seconds. Nothing else is saved from this card meanwhile, and nothing after it is left.
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
-  const off = busy || checking !== null || !yourName.trim();
-  const speed = toNumber(mph);
-  const fit = tripFit(load.call, toNumber(loaded), speed);
-  const pickup = stops.find((s) => s.type === 'pickup');
-  const drop = [...stops].reverse().find((s) => s.type === 'delivery');
-  const scores = scoreRoutes(routes, load.call, speed, costPerMile);
-  const dirty = toNumber(dead) !== miles.deadheadToPickup || toNumber(loaded) !== miles.loadedMiles || speed !== (plan.mph ?? PLAN_MPH) || JSON.stringify(routes) !== JSON.stringify(plan.routes);
-  const total = fit ? Math.max(fit.dueAt, fit.arriveAt) - (fit.leaveAt - 120 * 60_000) : 0;
-
-  const setRoute = (id: string, patch: Partial<RouteOption>) => setRoutes((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  /** Everything typed on this card, with the changes of the button that was pressed. */
-  const fields = (list = routes, more: Partial<LoadFields> = {}, chosen = plan.chosenRouteId): Partial<LoadFields> => {
-    const picked = list.find((r) => r.id === chosen);
-    return {
-      call: { ...load.call, miles: { ...miles, deadheadToPickup: toNumber(dead), loadedMiles: picked?.miles ?? toNumber(loaded) } },
-      plan: { ...plan, mph: speed, routes: list, chosenRouteId: picked ? chosen : null },
-      ...more,
-    };
-  };
-  const choose = (r: RouteOption) => {
-    if (r.miles !== null) setLoaded(String(r.miles));
-    // Weather of another route says nothing about this one.
-    void onSave(fields(routes, { routePlan: r.weather ?? (plan.chosenRouteId && plan.chosenRouteId !== r.id ? null : load.routePlan) }, r.id), `Route picked: ${r.name || r.via || 'route'}`);
-  };
-  const weather = async (r: RouteOption) => {
-    setChecking(r.id);
-    setProblem('');
-    try {
-      const points = waypointsVia(stops, viaPlaces(r.via));
-      const data = await checkRouteWeather(points.map((w) => ({ label: w.id, query: w.query })));
-      if (!here.current) return;
-      const missing = points.filter((w) => data.notFound.includes(w.id)).map((w) => w.query || w.label);
-      const saved = planFromWeather(data, points, { mph: speed || PLAN_MPH, miles: r.miles, hours: { drive: null, duty: null, cycle: null }, now, by: yourName.trim() });
-      if (missing.length) setProblem(`Not found: ${missing.join(', ')}. Write it as “Amarillo, TX”.`);
-      if (!saved) return;
-      const list = routes.map((x) => (x.id === r.id ? { ...x, weather: saved } : x));
-      setRoutes(list);
-      await onSave(fields(list, plan.chosenRouteId === r.id ? { routePlan: saved } : {}), `Weather checked on route ${r.name || r.via || ''}`.trim());
-    } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'The weather could not be read. Try again.');
-    } finally {
-      setChecking(null);
-    }
-  };
-
-  return (
-    <>
-      <section className={cardClass}>
-        <h3 className="mb-4 font-bold">Is there enough time?</h3>
-        {fit ? (
-          <div className="mb-5 flex flex-col gap-4">
-            <p className={`text-2xl font-bold ${fit.spare < 0 ? 'text-red-700 dark:text-red-400' : fit.spare < 120 ? 'text-amber-800 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}`}>
-              {fit.spare < 0 ? `No: ${hours(fit.spare)} too late` : `Yes, ${hours(fit.spare)} to spare`}
-            </p>
-            <div>
-              <div className="flex h-8 w-full overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800" role="img" aria-label={`Driving ${hours(fit.driveMinutes)}, ${fit.breaks} short breaks, ${fit.rests} sleeps. ${fit.spare < 0 ? 'Late' : 'Spare'} ${hours(fit.spare)}.`}>
-                {fit.parts.map((p, i) => <span key={i} title={`${PART_NAMES[p.kind]}: ${hours(lengthOf(p))}`} className={PART_COLORS[p.kind]} style={{ width: `${((p.end - p.start) / total) * 100}%` }} />)}
-              </div>
-              <div className="mt-1.5 flex flex-wrap justify-between gap-x-4 text-sm">
-                <span>Pickup {at(fit.leaveAt - 120 * 60_000, pickup?.timeZone ?? '')}</span>
-                <span>Arrives {at(fit.arriveAt, drop?.timeZone ?? '')}, must be there by <strong>{at(fit.dueAt, drop?.timeZone ?? '')}</strong></span>
-              </div>
-              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-                {(Object.keys(PART_NAMES) as Part[]).filter((k) => fit.parts.some((p) => p.kind === k)).map((k) => (
-                  <li key={k} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded-sm ${PART_COLORS[k]}`} aria-hidden="true" />{PART_NAMES[k]} {hours(fit.parts.filter((p) => p.kind === k).reduce((n, p) => n + lengthOf(p), 0))}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        ) : (
-          <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
-            {!pickup?.date || !drop?.date || !(pickup.startTime || pickup.endTime) || !(drop.startTime || drop.endTime)
-              ? <>Needs the pickup and delivery times. <Link href={`/loads/${load.id}/edit`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Add them</Link></>
-              : 'Type the loaded miles to see it.'}
-          </p>
-        )}
-        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
-          <Field label="Empty miles to pickup" value={dead} onChange={setDead} numeric />
-          <Field label="Loaded miles" value={loaded} onChange={setLoaded} numeric />
-          <Field label="Average speed" unit="mph" value={mph} onChange={setMph} numeric />
-        </div>
-      </section>
-
-      <section className={cardClass}>
-        <h3 className="mb-1 font-bold">Which way to drive?</h3>
-        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Take the ways, miles and tolls from your truck map. This app cannot see traffic, closed roads or low bridges.</p>
-        <ul className="flex flex-col gap-3">
-          {routes.map((r) => {
-            const s = scores.find((x) => x.id === r.id)!;
-            const picked = plan.chosenRouteId === r.id;
-            return (
-              <li key={r.id} className={`rounded-xl border-2 p-4 ${picked ? 'border-emerald-500' : 'border-slate-200 dark:border-slate-700'}`}>
-                <div className="grid grid-cols-2 items-end gap-3">
-                  <Field label="Road" value={r.name} placeholder="I-40" onChange={(name) => setRoute(r.id, { name })} />
-                  <Field label="Cities on the way" value={r.via} placeholder="Amarillo, TX; Tulsa, OK" onChange={(via) => setRoute(r.id, { via, weather: null })} />
-                  <Field label="Miles" value={numberText(r.miles)} numeric onChange={(v) => setRoute(r.id, { miles: toNumber(v) })} />
-                  <Field label="Tolls ($)" value={numberText(r.tolls)} numeric onChange={(v) => setRoute(r.id, { tolls: toNumber(v) })} />
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                  {s.best && <span className="rounded-md bg-emerald-700 px-2 py-1 font-semibold text-white">Best of these</span>}
-                  {s.driveMinutes !== null && <span>{hours(s.driveMinutes)} driving</span>}
-                  {s.cost !== null && <span>Costs about {usd(s.cost)}</span>}
-                  {s.onTime === false && <span className="font-semibold text-red-700 dark:text-red-400">Too slow</span>}
-                  {r.weather && <span className={`font-semibold ${WEATHER_LOOK[r.weather.level]}`}>{WEATHER_WORD[r.weather.level]}</span>}
-                </div>
-                {r.weather && r.weather.waypoints.some((w) => w.warnings.length > 0) && (
-                  <ul className="mt-2 flex flex-col gap-1 text-sm">
-                    {r.weather.waypoints.filter((w) => w.warnings.length).slice(0, 4).map((w) => <li key={w.label} className="flex gap-2"><TriangleAlert className={`mt-0.5 h-4 w-4 shrink-0 ${WEATHER_LOOK[w.level]}`} aria-hidden="true" /><span><strong>{w.name}</strong> {w.warnings[0]}</span></li>)}
-                  </ul>
-                )}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" disabled={off || picked} onClick={() => choose(r)} className={picked ? `${buttonClass} bg-emerald-700 text-white disabled:opacity-100` : primaryClass}><Check className="h-4 w-4" aria-hidden="true" /> {picked ? 'Your route' : 'Use this route'}</button>
-                  <button type="button" disabled={off} onClick={() => void weather(r)} className={outlineClass}>{checking === r.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CloudSun className="h-4 w-4" aria-hidden="true" />} Check weather</button>
-                  <button type="button" onClick={() => setRoutes((list) => list.filter((x) => x.id !== r.id))} aria-label={`Remove route ${r.name}`} className={`${buttonClass} text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800`}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {routes.length < 3 && <button type="button" onClick={() => setRoutes((list) => [...list, newRoute('', list.length ? null : toNumber(loaded))])} className={outlineClass}><Plus className="h-4 w-4" aria-hidden="true" /> {routes.length ? 'Compare another way' : 'Add a route'}</button>}
-          <button type="button" onClick={onOpenRoute} className={outlineClass}><Route className="h-4 w-4" aria-hidden="true" /> Full weather page</button>
-        </div>
-        {problem && <p role="alert" className="mt-3 text-sm font-medium text-red-700 dark:text-red-400">{problem}</p>}
-      </section>
-      {dirty && <SaveBar off={off} draft={{ fields: fields(), reason: 'Miles and routes written down' }} onSave={onSave} onDraft={onDraft} />}
-    </>
-  );
-}
-
 /** Tells the page about unsaved typing, and forgets it when the card goes away. */
 export function useDraft(draft: Draft | null, onDraft: (draft: Draft | null) => void) {
   useEffect(() => {
@@ -201,7 +38,7 @@ export function useDraft(draft: Draft | null, onDraft: (draft: Draft | null) => 
 }
 
 /** Shown while something typed is not saved yet. */
-function SaveBar({ off, draft, onSave, onDraft }: { off: boolean; draft: Draft; onSave: CardProps['onSave']; onDraft: CardProps['onDraft'] }) {
+export function SaveBar({ off, draft, onSave, onDraft }: { off: boolean; draft: Draft; onSave: CardProps['onSave']; onDraft: CardProps['onDraft'] }) {
   useDraft(draft, onDraft);
   return (
     <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-xl border border-blue-300 bg-white p-3 pl-4 shadow-lg dark:border-blue-800 dark:bg-slate-900">

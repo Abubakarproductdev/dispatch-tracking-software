@@ -8,7 +8,7 @@
  */
 import { approvalState, rcState } from '@/lib/booking';
 import { getCarrierSetup } from '@/lib/brokers';
-import { PLAN_MPH, isBooked, tripFit } from '@/lib/deal';
+import { isBooked, timeLeft } from '@/lib/deal';
 import type { TaskView, Tool, Workflow, WorkflowContext } from '@/lib/loadWorkflow';
 import { docState, isUsable } from '@/lib/documents';
 import { bolProblems, checkCallStatus, hasStatus, lastUpdate } from '@/lib/tracking';
@@ -198,8 +198,9 @@ function warningFor(id: MainStepId, x: WorkflowContext): string | null {
     case 'load':
       return isBooked(load) && approvalState(load).state === 'stale' ? 'Terms changed: ask the driver again' : null;
     case 'route_time': {
-      const fit = tripFit(load.call, load.call.miles.loadedMiles, load.plan?.mph ?? PLAN_MPH);
-      return fit && fit.spare < 0 ? 'Not enough time' : load.routePlan?.level === 'red' ? 'Dangerous weather on the route' : null;
+      const spare = timeLeft(load);
+      const route = load.plan?.routes.find((r) => r.id === load.plan?.chosenRouteId);
+      return spare !== null && spare < 0 ? 'Not enough time' : route?.facts?.limits.length ? 'Route not allowed for this truck' : load.routePlan?.level === 'red' ? 'Dangerous weather on the route' : null;
     }
     case 'call':
       return approvalState(load).state === 'rejected' ? 'Driver said no' : null;

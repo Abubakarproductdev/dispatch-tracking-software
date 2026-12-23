@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findTruckConflicts, isTruckBusy, materialTerms } from '../booking';
 import type { BookingCheckItem } from '../bookingCheck';
-import { bookGate, bookProblems, emptyPlan, isBooked, realisticRate, scoreRoutes, tripFit, viaPlaces } from '../deal';
+import { bookGate, bookProblems, emptyPlan, isBooked, realisticRate, timeLeft, tripFit } from '../deal';
 import { createEmptyLoadDraft } from '../defaults';
 import { getNextAction } from '../loadStages';
 import { loadFromCall, withLoadDefaults } from '../loads';
 import { rateStats } from '../market';
+import { tripKey } from '../routing/trip';
 import type { LoadRecord, RouteOption } from '@/types/loadRecord';
+import type { TripAnswer } from '@/types/trip';
 
 function make(stage: LoadRecord['stage'] = 'found', id = 'L1'): LoadRecord {
   const d = createEmptyLoadDraft(null, 'Abu');
@@ -17,7 +19,6 @@ function make(stage: LoadRecord['stage'] = 'found', id = 'L1'): LoadRecord {
   return withLoadDefaults({ ...loadFromCall(d, { brokerId: null, carrierId: 'c1', carrierName: 'A', truckId: 't1', truckLabel: 'Unit 1', stage }), id, createdAt: '', updatedAt: '' } as LoadRecord);
 }
 const item = (id: string, light: BookingCheckItem['light'], critical = true) => ({ id, light, critical, label: id, detail: 'd', fix: 'f', group: 'load', override: null }) as unknown as BookingCheckItem;
-const route = (id: string, miles: number | null, tolls: number | null = null, level?: 'red' | 'green') => ({ id, name: id, via: '', miles, tolls, weather: level ? { level } : null }) as RouteOption;
 
 test('time between pickup and delivery includes loading, breaks and sleep', () => {
   const { call } = make();
@@ -31,19 +32,21 @@ test('time between pickup and delivery includes loading, breaks and sleep', () =
   assert.equal(tripFit({ stops: call.stops.map((s) => ({ ...s, startTime: '', endTime: '' })) }, 300, 50), null);
 });
 
-test('routes: on time and safe weather first, then the lowest cost', () => {
-  const { call } = make();
-  const best = (list: RouteOption[], cost: number | null = 1) => scoreRoutes(list, call, 50, cost).find((r) => r.best)?.id;
-  assert.equal(best([route('a', 780), route('b', 800)]), 'a');
-  assert.equal(best([route('a', 780, 90), route('b', 800)]), 'b');
-  assert.equal(best([route('a', 780, null, 'red'), route('b', 900, null, 'green')]), 'b');
-  assert.equal(best([route('a', 780)]), undefined);
-  assert.equal(best([route('a', null), route('b', null)]), undefined);
-});
-
-test('cities on the way are read as typed', () => {
-  assert.deepEqual(viaPlaces('Amarillo TX, Albuquerque, NM; 79101'), ['Amarillo, TX', 'Albuquerque, NM', '79101']);
-  assert.deepEqual(viaPlaces('  '), []);
+test('time left: the map answer counts, until the load changes', () => {
+  const load = make();
+  load.call.miles.loadedMiles = 300;
+  assert.equal(timeLeft(load), 22 * 60);
+  const trip = { from: 'Dallas, TX', kind: 'semi', driveHoursLeft: null, pickupSpare: 40, key: tripKey(load.call, 'Dallas, TX', 'semi', null) } as TripAnswer;
+  const route = (spare: number | null) => [{ id: 'a', name: 'I-25', via: '', miles: 300, tolls: 0, weather: null, facts: { spare } }] as unknown as RouteOption[];
+  const plan = (pickupSpare: number | null, spare: number | null) => ({ ...load, plan: { ...emptyPlan(), trip: { ...trip, pickupSpare }, routes: route(spare), chosenRouteId: 'a' } });
+  assert.equal(timeLeft(plan(40, 90)), 40);
+  assert.equal(timeLeft(plan(40, -5)), -5);
+  // Late at the pickup is a no, even when the delivery time is not known.
+  assert.equal(timeLeft(plan(-10, null)), -10);
+  assert.equal(timeLeft(plan(40, null)), null);
+  const moved = plan(40, 90);
+  moved.call = { ...moved.call, stops: moved.call.stops.map((s) => ({ ...s, startTime: '06:00' })) };
+  assert.equal(timeLeft(moved), null);
 });
 
 test('realistic rate only comes from typed or own numbers', () => {

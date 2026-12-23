@@ -10,7 +10,8 @@ import type { UsageView, WeatherProvider } from '@/types/weather';
 /** Our own ceilings, set a little under each free account's limits. */
 export const LIMITS: Record<WeatherProvider, { perMinute: number; perHour: number; perDay: number }> = {
   // Xweather counts every place in a route request as one access.
-  xweather: { perMinute: 60, perHour: 600, perDay: 900 },
+  // Road-surface data counts as five. The account allows 15,000 a month.
+  xweather: { perMinute: 150, perHour: 600, perDay: 900 },
   // Tomorrow.io free plan: 3 a second, 25 an hour, 500 a day.
   tomorrow: { perMinute: 10, perHour: 24, perDay: 480 },
 };

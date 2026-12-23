@@ -1,5 +1,6 @@
 import type { DbRecord } from '@/lib/db';
 import type { LoadDraft } from '@/types/load';
+import type { TripAnswer, TripRoute } from '@/types/trip';
 import type { SavedRoutePlan } from '@/types/weather';
 
 /** The 12 normal stages of a load, plus the ways a load can stop early or get stuck. */
@@ -220,7 +221,7 @@ export interface LoadClosing {
   closedBy: string;
 }
 
-/** A way to drive, typed by the dispatcher. The app has no map: it never invents a route. */
+/** A way to drive: found by the map service, or typed by hand on older loads. */
 export interface RouteOption {
   id: string;
   /** e.g. "I-40". */
@@ -231,6 +232,8 @@ export interface RouteOption {
   tolls: number | null;
   /** The last weather check of this route. */
   weather: SavedRoutePlan | null;
+  /** Everything the map service found. Missing on routes typed by hand. */
+  facts?: TripRoute;
 }
 
 /** The end of session 1: Book, or Don't book. */
@@ -247,6 +250,8 @@ export interface LoadPlan {
   decision: BookingDecision | null;
   routes: RouteOption[];
   chosenRouteId: string | null;
+  /** Times and addresses the routes were worked out with. */
+  trip?: TripAnswer | null;
   /** Planning speed. null = the usual one. */
   mph: number | null;
   /** Is there a next load near the delivery? The dispatcher's own answer. */

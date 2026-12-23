@@ -6,9 +6,9 @@
  *   xWeather_api  = "<client id>_<client secret>"  (or XWEATHER_CLIENT_ID + XWEATHER_CLIENT_SECRET)
  *   Tomorrow_api  = "<api key>"                    (or TOMORROW_API_KEY)
  */
-import type { FoundWaypoint, PointWeather, ProviderReport, RouteWeatherResponse, WaypointInput, WeatherProvider, WxAlert, WxDay, WxHour, WxRoadIndex } from '@/types/weather';
+import type { FoundWaypoint, PointWeather, ProviderReport, RouteWeatherResponse, WaypointInput, WeatherProvider, WxAlert, WxDay, WxHour, WxRoadIndex, WxSurface } from '@/types/weather';
 import { BudgetError, cached, isCached, pause, spend, usage } from './budget';
-import { readTomorrowDay, readTomorrowHour, readXweatherAlert, readXweatherDay, readXweatherPeriod, readXweatherRoad } from './parse';
+import { readTomorrowDay, readTomorrowHour, readXweatherAlert, readXweatherDay, readXweatherPeriod, readXweatherRoad, readXweatherSurface } from './parse';
 
 type Raw = Record<string, unknown>;
 
@@ -152,12 +152,12 @@ interface XwPoint {
   error: string | null;
 }
 
-async function xwRoute(kind: string, points: FoundWaypoint[], params: Record<string, string>, minutes: number): Promise<XwPoint[]> {
+async function xwRoute(kind: string, points: Pick<FoundWaypoint, 'lat' | 'lon'>[], params: Record<string, string>, minutes: number, cost = 1): Promise<XwPoint[]> {
   const keys = xweatherKeys();
   if (!keys) throw new ProviderError('Xweather is not connected: add xWeather_api to the .env file.');
   const p = points.map((w) => `${w.lat.toFixed(3)},${w.lon.toFixed(3)}`).join(';');
   const cacheKey = `xw:${kind}:${JSON.stringify(params)}:${p}`;
-  if (!isCached(cacheKey)) spend('xweather', points.length);
+  if (!isCached(cacheKey)) spend('xweather', points.length * cost);
   return cached(cacheKey, minutes, async () => {
     const url = new URL(`https://data.api.xweather.com/${kind}/route`);
     url.searchParams.set('p', p);
@@ -225,6 +225,86 @@ async function xweatherReports(points: FoundWaypoint[]): Promise<{ reports: Prov
     return { name: name || undefined, timeZone: str(profile.tz) || undefined, elevationFt: num(profile.elevFT) ?? undefined };
   });
   return { reports, places };
+}
+
+// ---------------------------------------------------------------------------
+// Weather and road surface along a route line (Xweather only: Tomorrow.io's hourly limit is too small for it)
+// ---------------------------------------------------------------------------
+
+export interface PathPoint {
+  lat: number;
+  lon: number;
+  /** When a truck is here (UTC ms). Several, when several routes pass this point. */
+  times: number[];
+}
+
+export interface PathWeather {
+  points: PointWeather[];
+  /** The expected road surface at a time. null = not known there, or more than 24 hours ahead. */
+  surfaceAt: (point: number, ms: number) => WxSurface | null;
+  notes: string[];
+}
+
+/** Road-surface data costs five times a normal request, so only the coldest places are asked. */
+const SURFACE_MAX_POINTS = 10;
+const HOUR_MS = 3_600_000;
+
+export async function pathWeather(path: PathPoint[], now = Date.now()): Promise<PathWeather> {
+  const notes: string[] = [];
+  const settle = async (kind: string, points: PathPoint[], params: Record<string, string>, minutes: number, cost?: number) => {
+    try {
+      return await xwRoute(kind, points, params, minutes, cost);
+    } catch (error) {
+      notes.push(error instanceof Error ? error.message : 'The weather could not be read.');
+      return null;
+    }
+  };
+  const hourly = await settle('forecasts', path, { filter: '1hr', limit: '120', fields: periodFields(HOUR_FIELDS) }, 30);
+  const alerts = hourly && (await settle('alerts', path, { fields: 'details.name,details.body,timestamps.beginsISO,timestamps.expiresISO' }, 5));
+  const fetchedAt = new Date(now).toISOString();
+  const hours = path.map((_, i) => periodsOf(hourly?.[i]?.response ?? null).map(readXweatherPeriod).filter((h): h is WxHour => h !== null));
+
+  // The road can only be icy where it is cold when the truck is there.
+  const coldest = path
+    .map((p, i) => {
+      const soon = p.times.filter((t) => t >= now - HOUR_MS && t <= now + 24 * HOUR_MS);
+      const temps = soon.flatMap((t) => hours[i].filter((h) => Date.parse(h.at) <= t && Date.parse(h.at) + HOUR_MS > t).map((h) => h.tempF)).filter((t): t is number => t !== null);
+      return { i, temp: temps.length ? Math.min(...temps) : Infinity };
+    })
+    .filter((p) => p.temp <= 40)
+    .sort((a, b) => a.temp - b.temp)
+    .slice(0, SURFACE_MAX_POINTS)
+    .map((p) => p.i);
+  const surface = new Map<number, { at: number; state: WxSurface }[]>();
+  if (coldest.length) {
+    const roads = await settle('roadweather/conditions', coldest.map((i) => path[i]), { limit: '72', fields: 'periods.dateTimeISO,periods.roadSurface.condition' }, 30, 5);
+    roads?.forEach((r, k) => surface.set(coldest[k], periodsOf(r.response).map(readXweatherSurface).filter((x): x is { at: number; state: WxSurface } => x !== null)));
+  }
+
+  const points = path.map((p, i): PointWeather => {
+    const o = firstObject(hourly?.[i]?.response ?? null);
+    const place = (o?.place ?? {}) as Raw;
+    const profile = (o?.profile ?? {}) as Raw;
+    const list = (Array.isArray(alerts?.[i]?.response) ? alerts[i].response : []) as Raw[];
+    const none: ProviderReport = { provider: 'tomorrow', ok: false, error: null, fetchedAt: null, now: null, hourly: [], daily: [], alerts: null, road: null };
+    return {
+      waypoint: {
+        label: '', query: '', lat: p.lat, lon: p.lon,
+        name: [str(place.name).replace(/\b\w/g, (c) => c.toUpperCase()), str(place.state).toUpperCase()].filter(Boolean).join(', ') || 'On the road',
+        timeZone: str(profile.tz) || null, elevationFt: num(profile.elevFT),
+      },
+      xweather: {
+        provider: 'xweather', ok: hours[i].length > 0, error: hours[i].length ? null : 'No data for this place', fetchedAt, now: null, hourly: hours[i], daily: [],
+        alerts: alerts ? list.map(readXweatherAlert).filter((a): a is WxAlert => a !== null) : null, road: null,
+      },
+      tomorrow: none,
+    };
+  });
+  return {
+    points,
+    surfaceAt: (i, ms) => (surface.get(i) ?? []).filter((x) => x.at <= ms && ms - x.at < HOUR_MS * 1.5).at(-1)?.state ?? null,
+    notes: [...new Set(notes)],
+  };
 }
 
 // ---------------------------------------------------------------------------
