@@ -60,6 +60,9 @@ test('an address is only exact when the map found the street number', () => {
   // "st 17, madina town, Smyrna": the city is found, the street is not.
   assert.equal(readPlace({ items: [{ ...item, resultType: 'houseNumber', scoring: { queryScore: 0.6 } }] })?.exact, false);
   assert.equal(readPlace({ items: [{ ...item, scoring: { queryScore: 0.3 } }] }), null);
+  // "CA" alone comes back as the middle of Canada, and "Salt Lake City, TX" as Utah.
+  assert.equal(readPlace({ items: [{ ...item, resultType: 'administrativeArea' }] }), null);
+  assert.equal(readPlace({ items: [{ ...item, resultType: 'locality', scoring: { queryScore: 0.86 } }] })?.unsure, true);
   assert.equal(readPlace({ items: [] }), null);
 });
 

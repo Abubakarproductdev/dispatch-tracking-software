@@ -6,8 +6,7 @@ import { Check, CircleDollarSign, Clock, Flag, Gauge, KeyRound, Loader2, MapPin,
 import { useNow } from '@/components/ui/useNow';
 import { fetchTripStatus, planTripOnMap } from '@/lib/api';
 import { PLAN_MPH, emptyPlan, tripFit } from '@/lib/deal';
-import { DEFAULT_TRUCK_PROFILES } from '@/lib/defaults';
-import { addressOf, spell, tripKey, tripStops } from '@/lib/routing/trip';
+import { addressOf, spell, tripKey, tripStops, typedLocation } from '@/lib/routing/trip';
 import { TRUCKS, TRUCK_KINDS, kindOf, sizeOf, sizeText } from '@/lib/routing/trucks';
 import type { Truck } from '@/types/fleet';
 import type { LoadStop } from '@/types/load';
@@ -29,8 +28,6 @@ const GREEN = 'text-emerald-700 dark:text-emerald-400';
 const spareColor = (n: number | null) => (n === null ? '' : n < 0 ? RED : n < 60 ? AMBER : GREEN);
 /** "100 Dock Rd, Omaha, NE 68102" → "Omaha, NE" */
 const city = (label: string) => label.split(', ').slice(-2).join(', ').replace(/\s*\d{5}(-\d{4})?$/, '') || label;
-/** New loads start with the example truck's home town. That is not where the real truck is. */
-const EXAMPLE_TOWNS = new Set(DEFAULT_TRUCK_PROFILES.map((t) => t.baseLocation));
 
 const PARTS: Record<TripPartView['kind'], { name: string; color: string }> = {
   drive: { name: 'Driving', color: 'bg-blue-600' },
@@ -50,7 +47,7 @@ export function TripCard({ load, yourName, busy, truck, costPerMile, onSave, onD
   const saved = plan.trip ?? null;
   const [connected, setConnected] = useState<boolean | null>(null);
   const [kind, setKind] = useState<TruckKind>(saved?.kind ?? kindOf(truck?.equipment ?? load.call.loadBasics.equipmentRequired));
-  const [from, setFrom] = useState(saved?.from ?? (truck?.availability?.location || (EXAMPLE_TOWNS.has(miles.currentTruckLocation) ? '' : miles.currentTruckLocation)));
+  const [from, setFrom] = useState(saved?.from ?? (truck?.availability?.location || typedLocation(miles.currentTruckLocation)));
   const [hours, setHours] = useState(numberText(saved ? saved.driveHoursLeft : load.hos?.driveHoursLeft));
   const [times, setTimes] = useState<LoadStop[]>(stops);
   const [working, setWorking] = useState(false);

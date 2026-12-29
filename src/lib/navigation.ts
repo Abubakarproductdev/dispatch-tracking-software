@@ -9,6 +9,7 @@ import {
   Phone,
   PhoneOutgoing,
   Receipt,
+  TrafficCone,
   TriangleAlert,
   LifeBuoy,
   Truck,
@@ -102,6 +103,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: 'tools',
     planStep: 0,
     summary: 'Rate per mile, trip costs and profit for an offer, next to the rates of loads you booked before on similar lanes.',
+  },
+  {
+    href: '/traffic',
+    label: 'Live Traffic & ETA',
+    icon: TrafficCone,
+    group: 'tools',
+    planStep: 0,
+    summary: 'From where the truck is now to the pickup: truck route, live traffic, closed roads, tolls and arrival time.',
   },
   {
     href: '/weather',

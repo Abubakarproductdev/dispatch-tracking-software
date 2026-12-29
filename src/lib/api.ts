@@ -3,6 +3,7 @@
  * Pages use these instead of calling fetch() directly.
  */
 import { todayLocal } from '@/lib/carrierReadiness';
+import type { LiveRequest, LiveResponse } from '@/types/live';
 import type { TripRequest, TripResponse } from '@/types/trip';
 import type { FinishResult, StartCall } from '@/lib/calls/server';
 import type { CallFields, CallRecord } from '@/types/call';
@@ -104,4 +105,6 @@ export const fetchWeatherStatus = () => request<{ usage: UsageView[] }>('/api/we
 export const fetchTripStatus = () => request<{ connected: boolean }>('/api/trip');
 /** Times, all ways, tolls, traffic and ice for a load. Takes some seconds. */
 export const planTripOnMap = (input: TripRequest) => request<TripResponse>('/api/trip', post(input));
+/** Truck routes to the pickup with the traffic of now. */
+export const fetchLiveRoute = (input: LiveRequest, signal?: AbortSignal) => request<LiveResponse>('/api/traffic', { ...post(input), signal });
 export const checkRouteWeather = (waypoints: WaypointInput[]) => request<RouteWeatherResponse>('/api/weather/route', post({ waypoints }));

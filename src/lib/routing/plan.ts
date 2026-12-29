@@ -76,12 +76,12 @@ export function icyMilesOf(views: WaypointView[], minutes: number[], miles: numb
   return Math.round((share / total) * miles);
 }
 
-const TYPES: Record<string, string> = { accident: 'Crash', roadClosure: 'Road closed', construction: 'Road work', congestion: 'Heavy traffic', disabledVehicle: 'Broken-down vehicle', roadHazard: 'Hazard on the road', weather: 'Bad weather', laneRestriction: 'Lane closed', plannedEvent: 'Event' };
+export const INCIDENT_NAMES: Record<string, string> = { accident: 'Crash', roadClosure: 'Road closed', construction: 'Road work', congestion: 'Heavy traffic', disabledVehicle: 'Broken-down vehicle', roadHazard: 'Hazard on the road', weather: 'Bad weather', laneRestriction: 'Lane closed', plannedEvent: 'Event' };
 
 /** Only what still counts when the truck gets there. */
 export function incidentText(x: RoadIncident, when: number): { level: 'red' | 'amber'; text: string } | null {
   if (!x.major || (x.from !== null && x.from > when) || (x.until !== null && x.until < when)) return null;
-  const what = TYPES[x.type] ?? 'Trouble on the road';
+  const what = INCIDENT_NAMES[x.type] ?? 'Trouble on the road';
   const more = x.text && x.text.toLowerCase() !== what.toLowerCase() ? `: ${x.text.slice(0, 120)}` : '';
   return { level: x.type === 'roadClosure' ? 'red' : 'amber', text: `${what}${x.where ? ` on ${x.where}` : ''}${more}` };
 }

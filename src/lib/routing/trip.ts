@@ -3,6 +3,7 @@
  * Driving minutes come from the route service; breaks and sleep come from the legal hours in `hos`.
  */
 import { zonedToUtc } from '@/lib/booking';
+import { DEFAULT_TRUCK_PROFILES } from '@/lib/defaults';
 import { clockAt, planTrip, type HoursLeft } from '@/lib/hos';
 import type { CallDetails } from '@/types/loadRecord';
 import type { LoadStop } from '@/types/load';
@@ -25,6 +26,10 @@ const stopTime = (s: LoadStop, time: string) => {
   const t = zonedToUtc(s.date, time, s.timeZone);
   return Number.isFinite(t) ? t : null;
 };
+
+/** New loads start with the example truck's home town. That is not where the real truck is. */
+const EXAMPLE_TOWNS = new Set(DEFAULT_TRUCK_PROFILES.map((t) => t.baseLocation));
+export const typedLocation = (text: string): string => (EXAMPLE_TOWNS.has(text) ? '' : text);
 
 /** One line for the address search. */
 export const addressOf = (s: Pick<TripStopInput, 'address' | 'city' | 'state' | 'zip'>) =>

@@ -15,6 +15,22 @@ export interface TruckSize {
   topMph: number;
 }
 
+/** What a route request may say about the truck. null = not known: it is left out, never guessed. */
+export interface RouteTruck {
+  mode: 'truck' | 'car';
+  heightIn: number | null;
+  widthIn: number | null;
+  lengthFt: number | null;
+  grossLbs: number | null;
+  axles: number | null;
+  trailers: number | null;
+  topMph: number | null;
+  /** What the truck weighs now. Without it HERE counts with the full weight. */
+  currentLbs?: number | null;
+  /** Weight on the heaviest axle. */
+  axleLbs?: number | null;
+}
+
 /** Full legal size, so a route never depends on the truck being smaller than it may be. */
 export const TRUCKS: Record<TruckKind, TruckSize & { label: string }> = {
   semi: { label: 'Semi, 53 ft trailer', mode: 'truck', heightIn: 162, widthIn: 102, lengthFt: 72, grossLbs: 80000, axles: 5, trailers: 1, topMph: 65 },

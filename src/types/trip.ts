@@ -10,6 +10,8 @@ export interface TripPlace {
   label: string;
   /** true = a street address or a point. false = only the city or ZIP, so the time can be off. */
   exact: boolean;
+  /** The map found something a bit different from what was typed, e.g. another state. */
+  unsure?: true;
   lat: number;
   lon: number;
   timeZone: string;
