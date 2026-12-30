@@ -5,7 +5,7 @@ import { summarizeRoute } from '@/lib/weather/routeInputs';
 import type { FoundRoute, TripPlace, TripRequest, TripResponse } from '@/types/trip';
 import type { WxSurface } from '@/types/weather';
 import { lineMiles, sampleByTime, thin } from './geo';
-import { RouteError, findAddress, findRoutes, type RawRoute, type RoadIncident } from './here';
+import { RouteError, findAddress, findRoutes, nameHills, type RawRoute, type RoadIncident } from './here';
 import { USUAL_COST_PER_MILE, addressOf, rankRoutes, tripClock, whyBest, type TripClock } from './trip';
 import { sizeOf } from './trucks';
 
@@ -133,7 +133,7 @@ export async function planLoad(input: TripRequest, now = Date.now()): Promise<Tr
 
   // 3. The weather, at the hour the truck is there.
   const { path, perRoute } = weatherPlaces(raw, (k, minute) => clocks[k].at(minute));
-  const weather: PathWeather = await pathWeather(path, now);
+  const [weather] = await Promise.all([pathWeather(path, now) as Promise<PathWeather>, nameHills(raw)]);
   const dueAt = input.stops[last].dueAt;
 
   const routes = raw.map((r, k): FoundRoute => {
@@ -142,14 +142,14 @@ export async function planLoad(input: TripRequest, now = Date.now()): Promise<Tr
     const views = viewRoute(perRoute[k].map((p) => weather.points[p.point]), times, now).map((v, i) => withSurface(v, weather.surfaceAt(perRoute[k][i].point, times[i])));
     const known = views.some((v) => v.at.xweather);
     const incidents = r.incidents.map((x) => incidentText(x, clock.at(x.minute))).filter((x): x is NonNullable<typeof x> => x !== null);
-    const trouble = [...new Map([...incidents, ...weatherText(views)].map((t) => [t.text, t])).values()].sort((a, b) => Number(b.level === 'red') - Number(a.level === 'red'));
+    const trouble = [...new Map([...incidents.map((t) => ({ ...t, kind: 'road' as const })), ...weatherText(views).map((t) => ({ ...t, kind: 'weather' as const }))].map((t) => [t.text, t])).values()].sort((a, b) => Number(b.level === 'red') - Number(a.level === 'red'));
     return {
       id: r.id, name: r.name, miles: Math.round(r.miles),
       facts: {
         driveMinutes: r.driveMinutes, delayMinutes: r.delayMinutes, tollLow: r.tollLow, tollHigh: r.tollHigh,
         arriveAt: clock.arriveAt, spare: dueAt === null ? null : Math.floor((dueAt - clock.arriveAt) / 60_000),
         icyMiles: icyMilesOf(views, perRoute[k].map((p) => p.minute), r.miles),
-        limits: r.limits.slice(0, 5), trouble: trouble.slice(0, 8), tags: [],
+        limits: r.limits.slice(0, 5), trouble: trouble.slice(0, 8), tags: [], hills: r.hills, states: r.states,
         cost: Math.round(r.miles * costPerMile + (r.tollHigh ?? 0)),
         parts: clock.parts, line: thin(r.points, 70).map(([a, b]) => [Math.round(a * 1e3) / 1e3, Math.round(b * 1e3) / 1e3]),
       },

@@ -4,7 +4,7 @@ import { cached } from '@/lib/weather/budget';
 import type { LiveIncident, LiveRequest, LiveResponse, LiveRoute, LiveTruck } from '@/types/live';
 import type { LatLon, TripPlace } from '@/types/trip';
 import { encodeFlex, lineMiles, milesToLine, thin } from './geo';
-import { RouteError, findAddress, findRoutes, getJson, type RawRoute, type RoadIncident } from './here';
+import { RouteError, findAddress, findRoutes, getJson, nameHills, type RawRoute, type RoadIncident } from './here';
 import { INCIDENT_NAMES, usefulRoutes } from './plan';
 import type { RouteTruck } from './trucks';
 
@@ -146,7 +146,7 @@ export function viewRoute(r: RawRoute, now: number): LiveRoute {
     slowMiles: Math.round(milesAt('slow') * 10) / 10, jamMiles: Math.round(milesAt('jam') * 10) / 10,
     arriveAt: plan.arriveAt, restMinutes: Math.round((plan.arriveAt - now) / 60_000 - r.driveMinutes),
     tollLow: r.tollLow, tollHigh: r.tollHigh, limits: r.limits,
-    incidents: r.incidents.flatMap((x) => onRoute(x, r, now)), near: null, pieces: trafficPieces(r),
+    incidents: r.incidents.flatMap((x) => onRoute(x, r, now)), near: null, hills: r.hills, states: r.states, pieces: trafficPieces(r),
   };
 }
 
@@ -165,10 +165,12 @@ export async function liveRoute(input: LiveRequest, now = Date.now()): Promise<L
 
   // A long way needs several requests, so there only the best route is looked at.
   const checked = raw.filter((r, i) => i === 0 || r.miles <= ONE_PART);
+  const naming = nameHills(raw);
   const beside = await Promise.all(checked.map((r) => trafficAlong(r.points, now))).then((all) => all.flat(), (error: unknown) => {
     notes.push(`Closed roads beside the route could not be checked: ${error instanceof RouteError ? error.message : 'the traffic service did not answer.'}`);
     return null;
   });
+  await naming;
   const missing = missingFacts(input.truck);
   for (const [typed, p] of [[input.from, from], [input.to, to]] as const) if (p.unsure) notes.push(`“${typed}” was read as “${p.label}”. Check that this is the right place.`);
   if (!from.exact) notes.push('The truck’s exact address is not known, so the time can be off. Type a street address or a map point.');

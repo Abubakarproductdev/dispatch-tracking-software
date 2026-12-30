@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import type { LayerGroup, Map as LeafletMap } from 'leaflet';
 import type { LiveIncident, LiveRoute } from '@/types/live';
+import { hillPlace, hillText } from '@/lib/routing/hills';
 import type { LatLon, TripPlace } from '@/types/trip';
 
 export const TRAFFIC_COLORS = { free: '#1d4ed8', slow: '#d97706', jam: '#dc2626' } as const;
@@ -61,6 +62,9 @@ export function TrafficMap({ from, to, routes, chosen, incidents, onChoose }: Pr
       for (const p of chosen.pieces) L.polyline(p.line, { color: TRAFFIC_COLORS[p.level], weight: 6, interactive: false }).addTo(group);
       for (const i of incidents) {
         L.circleMarker(i.at, { radius: 8, color: '#ffffff', weight: 2, fillColor: i.closed ? '#dc2626' : '#d97706', fillOpacity: 1 }).bindPopup(textNode([i.title, i.text].filter(Boolean).join(': '))).addTo(group);
+      }
+      for (const h of chosen.hills?.steep.filter((x) => x.down) ?? []) {
+        L.marker(h.at, { icon: pin(L, `↘ ${h.steepest}%`, '#7c2d12'), alt: `Steep downhill, ${h.steepest}%` }).bindPopup(textNode(`${hillText(h)}. ${hillPlace(h)}`)).addTo(group);
       }
       L.marker([from.lat, from.lon], { icon: pin(L, 'Truck', '#0f172a'), title: from.label, alt: `Truck: ${from.label}` }).bindPopup(textNode(from.label)).addTo(group);
       L.marker([to.lat, to.lon], { icon: pin(L, 'Pickup', '#047857'), title: to.label, alt: `Pickup: ${to.label}` }).bindPopup(textNode(to.label)).addTo(group);

@@ -89,7 +89,7 @@ const loads: Shape<LoadFields> = {
   brokerId: ref('brokers'), brokerName: text, carrierId: ref('carriers'), carrierName: text,
   truckId: ref('trucks'), truckLabel: text, driverId: ref('drivers'), dispatcherName: text,
   callDeskDraftId: text, call: group, checks: group, timeline: list,
-  carrierApproval: groupOrEmpty, rcCheck: groupOrEmpty, driverSheet: groupOrEmpty, tracking: groupOrEmpty, tasks: group, hos: groupOrEmpty,
+  carrierApproval: groupOrEmpty, rcCheck: groupOrEmpty, driverSheet: groupOrEmpty, routeCheck: groupOrEmpty, tracking: groupOrEmpty, tasks: group, hos: groupOrEmpty,
   routePlan: groupOrEmpty, bookingOverrides: group, closing: groupOrEmpty, plan: groupOrEmpty,
 };
 

@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Check, CircleDollarSign, Clock, Flag, Gauge, KeyRound, Loader2, MapPin, Package, Route, Snowflake, Sparkles, TrafficCone, TriangleAlert, Truck as TruckIcon, type LucideIcon } from 'lucide-react';
+import { Check, CircleDollarSign, Clock, Flag, Gauge, KeyRound, Loader2, MapPin, Mountain, Package, Route, Snowflake, Sparkles, TrafficCone, TriangleAlert, Truck as TruckIcon, type LucideIcon } from 'lucide-react';
+import { HillsCard } from '@/components/routes/Hills';
 import { useNow } from '@/components/ui/useNow';
 import { fetchTripStatus, planTripOnMap } from '@/lib/api';
 import { PLAN_MPH, emptyPlan, tripFit } from '@/lib/deal';
+import { worstDown } from '@/lib/routing/hills';
 import { addressOf, spell, tripKey, tripStops, typedLocation } from '@/lib/routing/trip';
 import { TRUCKS, TRUCK_KINDS, kindOf, sizeOf, sizeText } from '@/lib/routing/trucks';
 import type { Truck } from '@/types/fleet';
@@ -188,6 +190,9 @@ export function TripCard({ load, yourName, busy, truck, costPerMile, onSave, onD
             {saved.notes.length > 0 && <ul className={`mt-4 flex flex-col gap-1 text-sm ${AMBER}`}>{saved.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
             <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">A plan, not a promise: roads and traffic change. The driver follows road signs and decides if it is safe.</p>
           </section>
+          {chosen.facts.hills === undefined
+            ? <p className={`flex items-center gap-2 text-sm font-semibold ${AMBER}`}><Mountain className="h-4 w-4 shrink-0" aria-hidden="true" /> To see hills and mountains, press “Work it out again”.</p>
+            : <HillsCard key={chosen.id} hills={chosen.facts.hills} states={chosen.facts.states ?? []} miles={chosen.miles ?? 0} when={saved.leaveAt} start="the pickup" />}
         </>
       )}
     </>
@@ -235,12 +240,14 @@ const tollText = (f: TripRoute) => (f.tollHigh === null ? 'Unknown' : f.tollHigh
 function RouteRow({ route, best, picked, off, onPick }: { route: Found; best: boolean; picked: boolean; off: boolean; onPick: () => void }) {
   const f = route.facts;
   const won = (tag: string) => f.tags.includes(tag);
+  const steepest = worstDown(f.hills);
   const numbers: { icon: LucideIcon; name: string; value: string; good: boolean; bad?: boolean }[] = [
     { icon: Clock, name: 'Driving', value: spell(f.driveMinutes), good: won('Fastest') },
     { icon: Gauge, name: 'Miles', value: (route.miles ?? 0).toLocaleString('en-US'), good: won('Shortest') },
     { icon: CircleDollarSign, name: 'Tolls', value: tollText(f), good: won('No tolls') || won('Lowest tolls') },
     { icon: TrafficCone, name: 'Traffic delay', value: f.delayMinutes ? spell(f.delayMinutes) : 'None', good: won('Least traffic') },
     { icon: Snowflake, name: 'Ice or snow', value: f.icyMiles === null ? 'Unknown' : f.icyMiles ? `${f.icyMiles.toLocaleString('en-US')} miles` : 'None', good: won('Least ice and snow'), bad: (f.icyMiles ?? 0) > 0 },
+    { icon: Mountain, name: 'Steep downhill', value: !f.hills ? 'Unknown' : steepest ? `Up to ${steepest.steepest}%` : 'None', good: false },
   ];
   return (
     <li className={`rounded-xl border-2 p-4 ${picked ? 'border-blue-600 dark:border-blue-500' : 'border-slate-200 dark:border-slate-700'}`}>
@@ -252,7 +259,7 @@ function RouteRow({ route, best, picked, off, onPick }: { route: Found; best: bo
         </p>
         {picked ? <span className="flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-300"><Check className="h-4 w-4" aria-hidden="true" /> Your route</span> : <button type="button" disabled={off} onClick={onPick} className={outlineClass}>Use this route</button>}
       </div>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {numbers.map(({ icon: Icon, name, value, good, bad }) => (
           <div key={name}>
             <dt className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300"><Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> {name}</dt>

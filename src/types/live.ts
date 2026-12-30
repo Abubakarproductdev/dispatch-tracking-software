@@ -1,5 +1,5 @@
 /** Live Traffic & Pickup ETA: from where the truck is now to the pickup, with the traffic of this moment. */
-import type { LatLon, TripPlace } from '@/types/trip';
+import type { LatLon, RouteHills, TripPlace } from '@/types/trip';
 import type { EquipmentType } from '@/types/load';
 
 /** What is known about the real truck. null = missing: it is not sent to HERE and shown as missing. */
@@ -61,6 +61,10 @@ export interface LiveRoute {
   incidents: LiveIncident[];
   /** Closed roads and big trouble right beside the route. null = not checked. */
   near: LiveIncident[] | null;
+  /** null = no road heights. */
+  hills: RouteHills | null;
+  /** US states on the way, in order. */
+  states: string[];
   /** The line for the map, cut where the traffic changes. */
   pieces: { level: 'free' | 'slow' | 'jam'; line: LatLon[] }[];
 }

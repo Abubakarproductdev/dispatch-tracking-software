@@ -121,7 +121,7 @@ export function TruckForm({
         <Link href="/call-desk/carriers/old" className="mt-3 inline-block text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">Update it with an Old Carrier Call</Link>
       </SectionCard>
 
-      <SectionCard title="Size on the road" note="This app does not check bridges or truck restrictions." subtitle="Whole truck and trailer, outside. For permits and for the driver. The driver and the carrier's truck GPS check the road.">
+      <SectionCard title="Size on the road" note="Truck routes use these sizes to avoid low bridges and weight limits." subtitle="Whole truck and trailer, outside. The driver still checks the route on the truck GPS.">
         <div className="grid gap-4 sm:grid-cols-3">
           <NumberField id="truck-road-h" label="Height" unit="in" hint="13 ft 6 in = 162" value={value.roadHeightIn} onChange={(v) => set('roadHeightIn', v)} />
           <NumberField id="truck-road-w" label="Width" unit="in" value={value.roadWidthIn} onChange={(v) => set('roadWidthIn', v)} />

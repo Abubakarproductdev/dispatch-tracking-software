@@ -23,6 +23,41 @@ export interface TripPartView {
   end: number;
 }
 
+/** A long steep part of a route. */
+export interface RouteHill {
+  down: boolean;
+  /** Miles from the start of the route. */
+  from: number;
+  miles: number;
+  /** Average grade in percent. */
+  grade: number;
+  /** The steepest mile of it. */
+  steepest: number;
+  /** Feet climbed or dropped. */
+  feet: number;
+  /** A downhill that is hard on the brakes. */
+  hard: boolean;
+  /** "I-70, CO" */
+  where: string;
+  /** The nearest town. Empty = not known. */
+  near: string;
+  at: LatLon;
+}
+
+/** Climbs and drops of a route, from HERE's road heights. */
+export interface RouteHills {
+  /** Feet of all climbs, and of all drops. */
+  up: number;
+  down: number;
+  highest: number;
+  highestMile: number;
+  highestNear: string;
+  highestAt: LatLon;
+  /** Road height in feet at evenly spaced places, for the chart. */
+  profile: number[];
+  steep: RouteHill[];
+}
+
 /** One way to drive from the pickup to the delivery, with everything found about it. */
 export interface TripRoute {
   driveMinutes: number;
@@ -39,7 +74,11 @@ export interface TripRoute {
   /** Road limits this truck breaks here (low bridge, weight). */
   limits: string[];
   /** Trouble on the way: crashes, closures, road work, bad weather. Worst first. */
-  trouble: { level: 'red' | 'amber'; text: string }[];
+  trouble: { level: 'red' | 'amber'; text: string; kind?: 'road' | 'weather' }[];
+  /** null = no road heights. Missing on routes from before this was added. */
+  hills?: RouteHills | null;
+  /** US states on the way, in order. */
+  states?: string[];
   /** What this route is best at, e.g. "Fastest". */
   tags: string[];
   /** Running cost of the miles, plus tolls. */

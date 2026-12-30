@@ -152,6 +152,18 @@ export interface DriverSheetLog {
   acknowledgedBy: string;
 }
 
+/** What the driver said after checking the chosen route on their own truck GPS. */
+export interface RouteCheck {
+  /** Which route it was. When the route changes, the driver has to check again. */
+  key: string;
+  result: 'ok' | 'different';
+  routeName: string;
+  /** What the GPS shows instead. */
+  note: string;
+  at: string;
+  by: string;
+}
+
 export type TrackingStatus = 'going_to_pickup' | 'at_pickup' | 'loaded' | 'in_transit' | 'at_delivery' | 'delivered' | 'check_call';
 export type UpdateSource = 'driver_call' | 'driver_text' | 'eld_app' | 'broker' | 'dispatcher';
 
@@ -283,6 +295,7 @@ export interface LoadFields {
   carrierApproval: CarrierApproval | null;
   rcCheck: RcCheck | null;
   driverSheet: DriverSheetLog | null;
+  routeCheck: RouteCheck | null;
   tracking: TrackingLog | null;
   /** The dispatcher's marks on the workflow tasks, by task id. */
   tasks: Record<string, TaskMark>;

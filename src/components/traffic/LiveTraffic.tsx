@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, CircleDollarSign, Clock, Flag, Gauge, Loader2, MapPin, RefreshCw, Route, TrafficCone, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { HillsCard } from '@/components/routes/Hills';
 import { Field, cardClass, fieldClass, numberText, outlineClass, primaryClass, toNumber, usd } from '@/components/loads/fields';
 import { useNow } from '@/components/ui/useNow';
 import { fetchLiveRoute, fetchRecords } from '@/lib/api';
@@ -190,6 +191,7 @@ export function LiveTraffic() {
               <Key color={TRAFFIC_COLORS.free} name="Moving" />
               <Key color={TRAFFIC_COLORS.slow} name={`Slow${chosen.slowMiles ? `, ${miles(chosen.slowMiles)}` : ''}`} />
               <Key color={TRAFFIC_COLORS.jam} name={`Jam${chosen.jamMiles ? `, ${miles(chosen.jamMiles)}` : ''}`} />
+              {chosen.hills?.steep.some((h) => h.down) && <Key color="#7c2d12" name="Steep downhill" />}
               {data.routes.length > 1 && <Key color="#64748b" name="Other routes" />}
             </ul>
           </section>
@@ -207,6 +209,8 @@ export function LiveTraffic() {
               ? <p className={`mt-4 text-sm ${QUIET}`}>Closed roads beside this route were not checked.</p>
               : chosen.near.length > 0 && <div className="mt-4"><Incidents title="Beside the route: ramps, side roads or the other direction" list={chosen.near} none="" /></div>}
           </section>
+
+          <HillsCard key={chosen.id} hills={chosen.hills} states={chosen.states} miles={chosen.miles} when={data.at} start="the truck" />
 
           <section className={cardClass}>
             <h2 className="mb-3 text-lg font-bold">{data.routes.length > 1 ? 'Routes' : 'No other sensible route was found'}</h2>

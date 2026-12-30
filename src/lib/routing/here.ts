@@ -3,8 +3,9 @@
  * The key comes from HERE_API_KEY in the .env file. It never reaches the browser, a log or an error text.
  */
 import { cached } from '@/lib/weather/budget';
-import type { LatLon, TripPlace } from '@/types/trip';
-import { decodeFlex } from './geo';
+import type { LatLon, RouteHills, TripPlace } from '@/types/trip';
+import { decodeFlex3 } from './geo';
+import { readHills } from './hills';
 import type { RouteTruck } from './trucks';
 
 export const hereKey = (): string | null => (process.env.HERE_API_KEY ?? process.env.Here_api ?? '').trim() || null;
@@ -88,6 +89,7 @@ interface HereSpan {
   duration?: number;
   length?: number;
   stateCode?: string;
+  countryCode?: string;
   notices?: number[];
   incidents?: number[];
   routeNumbers?: { value: string }[];
@@ -140,6 +142,10 @@ export interface RawRoute {
   incidents: RoadIncident[];
   /** Speed now against the speed on an empty road, for the points from..to. Only when it was asked for. */
   speeds: { from: number; to: number; miles: number; level: TrafficLevel }[];
+  /** null = no road heights in the answer. */
+  hills: RouteHills | null;
+  /** US states on the way, in order. */
+  states: string[];
 }
 
 interface RouteOptions {
@@ -160,8 +166,8 @@ export function routeUrl(places: LatLon[], size: RouteTruck, opts: RouteOptions)
   q.set('destination', point(places[places.length - 1]));
   for (const via of places.slice(1, -1)) q.append('via', point(via));
   q.set('departureTime', new Date(opts.departAt).toISOString().replace(/\.\d+Z$/, 'Z'));
-  q.set('return', ['polyline', 'summary', 'incidents', 'routeLabels', ...(opts.tolls ? ['tolls'] : [])].join(','));
-  q.set('spans', `notices,incidents,stateCode,duration,length,routeNumbers,names${opts.live ? ',dynamicSpeedInfo' : ''}`);
+  q.set('return', ['polyline', 'elevation', 'summary', 'incidents', 'routeLabels', ...(opts.tolls ? ['tolls'] : [])].join(','));
+  q.set('spans', `notices,incidents,stateCode,countryCode,duration,length,routeNumbers,names${opts.live ? ',dynamicSpeedInfo' : ''}`);
   q.set('lang', 'en-US');
   if (opts.tolls) q.set('currency', 'USD');
   // Other ways can only be asked for between two places.
@@ -183,7 +189,9 @@ export function routeUrl(places: LatLon[], size: RouteTruck, opts: RouteOptions)
   return url;
 }
 
-const roadOf = (s: HereSpan) => [s.routeNumbers?.[0]?.value ?? s.names?.[0]?.value ?? '', s.stateCode ?? ''].filter(Boolean).join(', ');
+/** Where two numbered roads share the lanes, drivers and signs use the interstate. */
+const numberOf = (s: HereSpan) => (s.routeNumbers?.find((r) => /^I-\d/.test(r.value)) ?? s.routeNumbers?.[0])?.value;
+const roadOf = (s: HereSpan) => [numberOf(s) ?? s.names?.[0]?.value ?? '', s.stateCode ?? ''].filter(Boolean).join(', ');
 
 /** "Height limit 12 ft 6 in on Main St, GA" */
 function limitText(n: NonNullable<HereSection['notices']>[number], where: string): string {
@@ -235,6 +243,9 @@ const round = (n: number, digits = 0) => Math.round(n * 10 ** digits) / 10 ** di
 export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
   return (body.routes ?? []).map((route) => {
     const points: LatLon[] = [];
+    let roadHeights: number[] | null = [];
+    const roadsAt: { from: number; where: string }[] = [];
+    const states: string[] = [];
     const minutes: number[] = [];
     const limits = new Set<string>();
     const incidents: RoadIncident[] = [];
@@ -249,7 +260,8 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
     let meters = 0;
 
     for (const section of route.sections) {
-      const line = decodeFlex(section.polyline);
+      const { line, meters: heights } = decodeFlex3(section.polyline);
+      roadHeights = roadHeights && heights ? [...roadHeights, ...heights] : null;
       const spans = section.spans ?? [];
       const total = section.summary.duration;
       const spanTotal = spans.reduce((sum, s) => sum + (s.duration ?? 0), 0);
@@ -263,12 +275,14 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
         const length = (span.duration ?? 0) * scale;
         if (scale) for (let p = span.offset; p <= end && p < line.length; p++) times[p] = at + (end > span.offset ? (length * (p - span.offset)) / (end - span.offset) : 0);
         const where = roadOf(span);
+        roadsAt.push({ from: first + span.offset, where });
+        if (span.stateCode && (span.countryCode ?? 'USA') === 'USA' && !states.includes(span.stateCode)) states.push(span.stateCode);
         if (span.dynamicSpeedInfo && end > span.offset) {
           const { trafficSpeed, baseSpeed } = span.dynamicSpeedInfo;
           const part = baseSpeed > 0 ? trafficSpeed / baseSpeed : 1;
           speeds.push({ from: first + span.offset, to: first + end, miles: (span.length ?? 0) / METERS_PER_MILE, level: part >= 0.8 ? 'free' : part >= 0.5 ? 'slow' : 'jam' });
         }
-        const road = span.routeNumbers?.[0]?.value;
+        const road = numberOf(span);
         if (road) roads.set(road, (roads.get(road) ?? 0) + (span.length ?? 0));
         for (const index of span.notices ?? []) {
           const n = section.notices?.[index];
@@ -306,18 +320,20 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
     }
     const labels = [...new Set((route.routeLabels ?? []).map((l) => l.name?.value).filter((v): v is string => Boolean(v)))];
     const longest = [...roads.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
+    const miles = round(meters / METERS_PER_MILE, 1);
     return {
       id: route.id,
       name: (labels.length ? labels : longest).join(' and ') || 'Local roads',
       points, minutes,
-      miles: round(meters / METERS_PER_MILE, 1),
+      miles,
       driveMinutes: Math.round(before / 60),
       delayMinutes: Math.max(0, Math.round((before - base) / 60)),
       legMinutes,
       tollLow: low === null ? null : round(low, 2),
       tollHigh: high === null ? null : round(high, 2),
       limits: [...limits],
-      incidents, speeds,
+      incidents, speeds, states,
+      hills: readHills(points, roadHeights, miles, (i) => roadsAt.findLast((r) => r.from <= i)?.where ?? ''),
     };
   });
 }
@@ -330,4 +346,34 @@ export async function findRoutes(places: LatLon[], size: RouteTruck, opts: Route
   const routes = readRoutes(body, opts.tolls);
   if (!routes.length) throw new RouteError('No road was found between these places for this truck. Check the addresses.');
   return routes;
+}
+
+/** The nearest town, to say where a hill is. Empty when it is not known: the route is still right without it. */
+async function townNear([lat, lon]: LatLon): Promise<string> {
+  const spot = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  return cached(`here:town:${spot}`, 60 * 24 * 7, async () => {
+    const url = new URL('https://revgeocode.search.hereapi.com/v1/revgeocode');
+    url.searchParams.set('in', `circle:${spot};r=40000`);
+    url.searchParams.set('types', 'city');
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('lang', 'en-US');
+    const { items } = await getJson<{ items?: { address?: { city?: string; stateCode?: string } }[] }>(url, 'The address search');
+    const a = items?.[0]?.address;
+    return a?.city ? [a.city, a.stateCode].filter(Boolean).join(', ') : '';
+  }).catch(() => '');
+}
+
+const MAX_TOWNS = 24;
+
+/** Adds the nearest town to the highest place and the hills. The first routes, and the hard downhills, go first. */
+export async function nameHills(routes: Pick<RawRoute, 'hills'>[]): Promise<void> {
+  const all = routes.flatMap(({ hills }) => (hills ? [
+    ...(hills.steep.length ? [{ at: hills.highestAt, set: (t: string) => { hills.highestNear = t; } }] : []),
+    ...[...hills.steep].sort((a, b) => Number(b.hard) - Number(a.hard) || Number(b.down) - Number(a.down)).map((h) => ({ at: h.at, set: (t: string) => { h.near = t; } })),
+  ] : []));
+  const spots = [...new Map(all.map((x) => [x.at.map((n) => n.toFixed(2)).join(), x.at])).entries()].slice(0, MAX_TOWNS);
+  const towns = new Map<string, string>();
+  // A few at a time, to stay under HERE's limit per second.
+  for (let i = 0; i < spots.length; i += 6) await Promise.all(spots.slice(i, i + 6).map(async ([key, at]) => towns.set(key, await townNear(at))));
+  for (const x of all) x.set(towns.get(x.at.map((n) => n.toFixed(2)).join()) ?? '');
 }

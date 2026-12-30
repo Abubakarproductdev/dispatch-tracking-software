@@ -2,7 +2,7 @@
  * Turns the change log and the notes of a load into one readable timeline.
  */
 import type { ActivityEntry } from '@/lib/db';
-import type { CheckMark, LoadPlan, LoadStage, TaskMark, TimelineNote } from '@/types/loadRecord';
+import type { CheckMark, LoadPlan, RouteCheck, LoadStage, TaskMark, TimelineNote } from '@/types/loadRecord';
 import { stageLabel } from '@/lib/loads';
 import { checkLabel } from '@/lib/loadStages';
 import { MAIN_MARK, MAIN_STEPS } from '@/lib/mainSteps';
@@ -69,6 +69,7 @@ function describeChange(field: string, from: unknown, to: unknown): string[] {
   if (field === 'carrierApproval') return ['Carrier OK recorded'];
   if (field === 'rcCheck') return ['Rate confirmation check updated'];
   if (field === 'driverSheet') return ['Driver dispatch sheet updated'];
+  if (field === 'routeCheck') return [(to as RouteCheck | null)?.result === 'different' ? 'Driver’s truck GPS shows another way' : 'Driver checked the route on the truck GPS'];
   if (field === 'tracking') return ['Tracking updated'];
   return [`${FIELD_LABELS[field] ?? field} changed`];
 }

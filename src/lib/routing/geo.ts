@@ -3,8 +3,8 @@ import type { LatLon } from '@/types/trip';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
-/** Decodes a HERE flexible polyline (https://github.com/heremaps/flexible-polyline). A third value (height) is dropped. */
-export function decodeFlex(text: string): LatLon[] {
+/** Decodes a HERE flexible polyline (https://github.com/heremaps/flexible-polyline). meters = heights, or null when the line has none. */
+export function decodeFlex3(text: string): { line: LatLon[]; meters: number[] | null } {
   let i = 0;
   const unsigned = () => {
     let result = 0;
@@ -25,17 +25,23 @@ export function decodeFlex(text: string): LatLon[] {
   const header = unsigned();
   const factor = 10 ** (header & 15);
   const third = (header >> 4) & 7;
+  const thirdFactor = 10 ** ((header >> 7) & 15);
   const out: LatLon[] = [];
+  const meters: number[] = [];
+  let height = 0;
   let lat = 0;
   let lon = 0;
   while (i < text.length) {
     lat += signed();
     lon += signed();
-    if (third) signed();
+    if (third) meters.push((height += signed()) / thirdFactor);
     out.push([lat / factor, lon / factor]);
   }
-  return out;
+  // 1 to 3 are kinds of height.
+  return { line: out, meters: third >= 1 && third <= 3 ? meters : null };
 }
+
+export const decodeFlex = (text: string): LatLon[] => decodeFlex3(text).line;
 
 /** The same encoding the other way, to ask for traffic along a line. */
 export function encodeFlex(points: LatLon[]): string {

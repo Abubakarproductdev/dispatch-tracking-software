@@ -11,6 +11,7 @@ import { approvalState, rcState, zonedToUtc } from '@/lib/booking';
 import { getCarrierSetup } from '@/lib/brokers';
 import { isBooked, timeLeft } from '@/lib/deal';
 import { docState, isUsable } from '@/lib/documents';
+import { chosenRoute, routeCheckState } from '@/lib/routeCheck';
 import { isExceptionStage, type LoadContext } from '@/lib/loadStages';
 import { bolComplete, bolProblems, checkCallStatus, hasStatus } from '@/lib/tracking';
 import type { DocType } from '@/types/document';
@@ -18,10 +19,10 @@ import type { CallDetails, LoadFields, LoadStage, TaskMark, TaskStatus } from '@
 
 /** The tool on the load page that does this task. */
 export type Tool = 'assign' | 'carrier_ok' | 'packet' | 'rc' | 'sheet' | 'hours' | 'tracking' | 'bol' | 'invoice' | 'route' | 'documents' | 'details' | 'carrier' | 'problems' 
-  | 'broker_update' | 'closing' | 'route_time' | 'rate_check' | 'broker_vet' | 'deal' | 'on_the_road' | 'pay_to' | 'next_load';
+  | 'broker_update' | 'closing' | 'route_time' | 'rate_check' | 'broker_vet' | 'deal' | 'on_the_road' | 'pay_to' | 'next_load' | 'gps_check';
 
 export type WorkflowContext = Omit<LoadContext, 'load'> & {
-  load: LoadContext['load'] & Pick<LoadFields, 'tasks' | 'hos' | 'tracking' | 'brokerName' | 'carrierName'> & { routePlan?: LoadFields['routePlan'] };
+  load: LoadContext['load'] & Pick<LoadFields, 'tasks' | 'hos' | 'tracking' | 'brokerName' | 'carrierName'> & { routePlan?: LoadFields['routePlan']; routeCheck?: LoadFields['routeCheck'] };
   now: number;
   /** For ready-made messages. */
   driverName?: string;
@@ -215,13 +216,19 @@ export const WORKFLOW: StepRule[] = [
     goal: 'The driver gets everything in writing and confirms it.',
     stop: 'Do not send the driver without a pickup number and enough legal driving hours.',
     stages: ['booked', 'driver_sheet_sent'],
-    tools: ['assign', 'sheet', 'hours'],
+    tools: ['assign', 'sheet', 'gps_check', 'hours'],
     tasks: [
       { id: 'tell.carrier', name: 'Tell the carrier it is booked', description: 'A short call or message, so the truck is not promised to anyone else.', who: 'Dispatcher', message: { to: 'carrier', text: (x) => `${ref(x).replace(/^l/, 'L').replace(/^o/, 'O')} is booked: ${city(x, 'pickup')} to ${city(x, 'delivery')}. The rate confirmation is signed. I will send the driver all the details now.` } },
       { id: 'tell.driver', name: 'Pick the driver', description: 'Name and phone number, so the broker and the driver can reach each other.', who: 'Dispatcher', auto: (x) => Boolean(x.load.driverId), tool: 'assign' },
       { id: 'tell.pu_number', name: 'Get the pickup number', description: 'Without it many shippers will not load the truck. Get the delivery number too.', who: 'Broker', check: 'sheet.pu_number', due: (x) => before(appointment(x, 'pickup', 'start'), 12), message: toBroker((x) => `please send me the pickup number and the delivery number for ${ref(x)}.`) },
       { id: 'tell.sheet', name: 'Send the driver the dispatch sheet', description: 'Pickup and delivery address, appointment times, commodity, weight, special instructions and contacts.', checks: ['Addresses and appointment times', 'Pickup and delivery numbers', 'Commodity, weight and pallets', 'Special rules: PPE, seal, temperature, check-in', 'Who to call if something goes wrong'], who: 'Dispatcher', auto: (x) => x.sheet === 'sent' || x.sheet === 'acknowledged', tool: 'sheet' },
       { id: 'tell.ack', name: 'Driver confirms they have all the information', description: 'Ask the driver to repeat the pickup address and time.', checks: ['Driver repeats the pickup address and time', 'Driver has the pickup number', 'Driver knows when you will call'], who: 'Driver', auto: (x) => x.sheet === 'acknowledged', due: (x) => before(appointment(x, 'pickup', 'start'), 6), tool: 'sheet' },
+      {
+        id: 'tell.gps', name: 'Driver checks the route on the truck GPS', description: 'The driver puts the stops in their own truck GPS and tells you if it shows the same roads. When you change the route, ask again.', checks: ['Same main roads', 'No low bridge or no-truck road', 'Driver knows the steep downhills'], who: 'Driver', tool: 'gps_check',
+        // Once the truck is loaded and rolling, an old load is not asked for it any more.
+        applies: (x) => routeCheckState(x.load) !== 'no_route' && (Boolean(x.load.routeCheck) || !hasStatus(x.load, 'loaded')), auto: (x) => routeCheckState(x.load) === 'ok', due: (x) => before(appointment(x, 'pickup', 'start'), 6),
+        message: toDriver((x) => `for ${ref(x)} please put the stops in your truck GPS and check the route: ${chosenRoute(x.load)?.name ?? ''}. Does it show the same roads, with no low bridge or no-truck road? If it shows another way, tell me before you drive.`),
+      },
       { id: 'tell.hours', name: 'Check the driver’s hours', description: 'Read from the driver’s ELD. If the trip does not fit, ask the broker to move the appointment. Never ask the driver to drive longer.', who: 'Carrier', check: 'sheet.hos', tool: 'hours' },
       { id: 'tell.trailer', name: 'Trailer clean and ready', description: 'Empty, swept, dry, no smell, no holes. Straps or load bars on board.', who: 'Driver' },
       { id: 'tell.reefer', name: 'Reefer washed, fuelled and pre-cooled', description: 'Set to the temperature on the rate confirmation before arriving. Keep the washout receipt.', who: 'Driver', applies: isReefer },

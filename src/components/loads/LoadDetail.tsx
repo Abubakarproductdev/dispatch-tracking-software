@@ -47,6 +47,7 @@ import { invoiceState } from '@/lib/invoices';
 import { blockingProblems } from '@/lib/problems';
 import type { Problem } from '@/types/problem';
 import { sheetState } from '@/lib/driverSheet';
+import { RouteCheckCard } from './RouteCheckCard';
 import { loadDispatcherPhone } from '@/lib/storage';
 import { AssignmentCard, ChangeStageCard, ContactsCard } from './LoadSidePanel';
 import { Papers, StageBar, StepBoard, StepScreen, type TaskActions } from './StepBoard';
@@ -716,6 +717,8 @@ export function LoadDetail({ id, space }: { id: string; space: SessionId }) {
         return <RcCheckCard load={load} yourName={yourName} busy={busy} onSave={(rcCheck, reason) => void save({ rcCheck }, reason)} />;
       case 'sheet':
         return <DriverSheetCard load={load} sheet={sheet} yourName={yourName} busy={busy} onSave={(driverSheet, reason) => void save({ driverSheet }, reason)} />;
+      case 'gps_check':
+        return <RouteCheckCard key={load.routeCheck?.at ?? 'open'} load={load} yourName={yourName} busy={busy} onSave={(routeCheck, reason) => void save({ routeCheck }, reason)} />;
       case 'hours':
         return <HoursCard load={load} yourName={yourName} busy={busy} onSave={(hos) => void save({ hos, checks: { ...load.checks, 'sheet.hos': { by: name, at: hos.at } } }, 'Driver’s hours written down')} />;
       case 'bol':

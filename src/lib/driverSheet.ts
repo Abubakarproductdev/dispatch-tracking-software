@@ -6,6 +6,11 @@ import type { CallDetails, LoadFields, SheetVersion } from '@/types/loadRecord';
 import type { SavedRoutePlan } from '@/types/weather';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
 import { stopTimeText } from '@/lib/loadStages';
+import { zoneForState } from '@/lib/calls/brokerFields';
+import { chosenRoute } from '@/lib/routeCheck';
+import { hillPlace, hillText } from '@/lib/routing/hills';
+import { chainRules, roadPages } from '@/lib/routing/roadRules';
+import { spell } from '@/lib/routing/trip';
 
 export interface SheetStop {
   number: number;
@@ -34,6 +39,23 @@ export interface DriverSheet {
   reminders: string[];
   /** From the last Route weather check. Not part of the version fingerprint: re-checking weather does not make the sheet "outdated". */
   weather: SheetWeather | null;
+  /** The chosen route and what to watch on it. null = not worked out yet. */
+  route: SheetRoute | null;
+}
+
+export interface SheetRoute {
+  checkedAt: string;
+  name: string;
+  miles: number | null;
+  driving: string;
+  /** What this truck may not do on this way. */
+  limits: string[];
+  /** Crashes, closures and road work, at the time of the check. */
+  trouble: string[];
+  /** null = the road heights are not known. */
+  hills: { summary: string; steep: string[]; more: number } | null;
+  roads: { state: string; href: string }[];
+  chains: { state: string; rule: string; href: string }[];
 }
 
 export interface SheetWeather {
@@ -44,6 +66,14 @@ export interface SheetWeather {
   advice: string[];
 }
 
+/** "Thu, Dec 31, 11:27 AM MST": the clock of the state in "Laramie, WY". An unknown state gives the clock of this computer, also with its name. */
+function passTime(iso: string, place: string): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return iso;
+  const timeZone = zoneForState(place.match(/, ([A-Z]{2})$/)?.[1] ?? '') ?? undefined;
+  return new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone });
+}
+
 /** Weather lines for the driver from a saved route check. */
 export function sheetWeather(plan: SavedRoutePlan | null): SheetWeather | null {
   if (!plan) return null;
@@ -51,8 +81,31 @@ export function sheetWeather(plan: SavedRoutePlan | null): SheetWeather | null {
     checkedAt: plan.checkedAt,
     route: plan.waypoints.map((w) => w.name || w.label).join(' → '),
     level: plan.level,
-    warnings: plan.waypoints.filter((w) => w.warnings.length).map((w) => `${w.name || w.label}${w.eta ? ` (about ${w.eta})` : ''}: ${w.warnings.join('; ')}`),
+    warnings: plan.waypoints.filter((w) => w.warnings.length).map((w) => `${w.name || w.label}${w.eta ? ` (about ${passTime(w.eta, w.name || w.label)})` : ''}: ${w.warnings.join('; ')}`),
     advice: plan.recommendations.slice(0, 5),
+  };
+}
+
+const MAX_HILLS = 12;
+
+/** The chosen route, for the driver. Only for routes that were worked out with road heights: older ones need a new check first. */
+export function sheetRoute(load: Pick<LoadFields, 'plan'>): SheetRoute | null {
+  const route = chosenRoute(load);
+  const facts = route?.facts;
+  const trip = load.plan?.trip;
+  if (!route || !facts || !trip || facts.hills === undefined) return null;
+  const { hills, states = [] } = facts;
+  // The driver needs the hard downhills most. If there are too many to list, the small ones go first.
+  const listed = hills ? [...hills.steep].sort((a, b) => Number(b.hard) - Number(a.hard) || Number(b.down) - Number(a.down) || b.feet - a.feet).slice(0, MAX_HILLS).sort((a, b) => a.from - b.from) : [];
+  return {
+    checkedAt: trip.at, name: route.name, miles: route.miles, driving: spell(facts.driveMinutes), limits: facts.limits,
+    trouble: facts.trouble.filter((t) => t.kind === 'road').map((t) => t.text),
+    hills: hills && {
+      summary: `Climbs ${hills.up.toLocaleString('en-US')} ft and drops ${hills.down.toLocaleString('en-US')} ft in all. Highest: about ${hills.highest.toLocaleString('en-US')} ft${hills.highestNear ? ` near ${hills.highestNear}` : ''}.`,
+      steep: listed.map((h) => `${h.hard ? 'STEEP DOWNHILL, mile' : 'Mile'} ${Math.round(h.from)}, ${hillPlace(h)}: ${hillText(h)}`),
+      more: hills.steep.length - listed.length,
+    },
+    roads: roadPages(states), chains: chainRules(states, trip.leaveAt),
   };
 }
 
@@ -65,7 +118,7 @@ function mapUrl(s: CallDetails['stops'][number]): string | null {
 }
 
 export function buildDriverSheet(
-  load: Pick<LoadFields, 'brokerLoadNumber' | 'brokerName' | 'carrierName' | 'truckLabel' | 'call'> & { routePlan?: SavedRoutePlan | null },
+  load: Pick<LoadFields, 'brokerLoadNumber' | 'brokerName' | 'carrierName' | 'truckLabel' | 'call'> & { routePlan?: SavedRoutePlan | null; plan?: LoadFields['plan'] },
   people: {
     carrierPhone: string;
     carrierAfterHours: string;
@@ -148,16 +201,18 @@ export function buildDriverSheet(
       'Drive only within your legal hours (HOS). If you cannot make the appointment legally, call dispatch: we will fix the plan.',
     ],
     weather: sheetWeather(load.routePlan ?? null),
+    route: sheetRoute({ plan: load.plan ?? null }),
   };
 }
 
 /** Short fingerprint of the sheet, to tell if the driver has the latest version. */
 export function sheetFingerprint(sheet: DriverSheet): string {
   // The dispatcher's own phone is left out: changing it is not a load change.
-  const { dispatcher, weather, ...rest } = sheet;
+  // Of the route only the roads count, not the traffic of that hour. Without a route nothing is added, so older sheets stay valid.
+  const { dispatcher, weather, route, ...rest } = sheet;
   void dispatcher;
   void weather;
-  const text = JSON.stringify(rest);
+  const text = JSON.stringify(route ? { ...rest, route: [route.name, route.miles, route.limits] } : rest);
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
@@ -179,6 +234,10 @@ export function sheetState(load: Pick<LoadFields, 'driverSheet'>, sheet: DriverS
   return { state: 'current', version: latest, acknowledged: log.acknowledgedVersion === latest.version };
 }
 
+export const GPS_LINE = 'Put the stops in your truck GPS before you drive. If it shows another way, a low bridge or a no-truck road, call dispatch first.';
+export const HILL_LINE = 'Pick a low gear before the downhill starts. Road signs always win over this list.';
+const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
 /** Plain text of the sheet, for a text message or email. */
 export function sheetToText(sheet: DriverSheet, version: number | null): string {
   const lines: string[] = [
@@ -197,9 +256,22 @@ export function sheetToText(sheet: DriverSheet, version: number | null): string 
   lines.push('', `Freight: ${sheet.freight.commodity} · ${sheet.freight.weight} · pallets ${sheet.freight.pallets} · pieces ${sheet.freight.pieces} · ${sheet.freight.equipment}`);
   if (sheet.rules.length) lines.push('', 'SPECIAL RULES:', ...sheet.rules.map((r) => `- ${r}`));
   if (sheet.tracking.length) lines.push('', 'TRACKING:', ...sheet.tracking.map((r) => `- ${r}`));
+  if (sheet.route) {
+    const r = sheet.route;
+    lines.push('', `ROUTE (checked ${stamp(r.checkedAt)}):`, `${r.name}${r.miles === null ? '' : `, ${r.miles.toLocaleString('en-US')} miles`}, about ${r.driving} of driving`);
+    lines.push(...r.limits.map((x) => `- NOT ALLOWED FOR THIS TRUCK: ${x}`), ...r.trouble.map((x) => `- ${x}`), `- ${GPS_LINE}`);
+    if (r.hills) {
+      lines.push('', 'HILLS (from the pickup, worked out from map heights):', `- ${r.hills.summary}`);
+      lines.push(...(r.hills.steep.length ? r.hills.steep.map((x) => `- ${x}`) : ['- No long steep hill found.']));
+      if (r.hills.more) lines.push(`- And ${r.hills.more} smaller steep part${r.hills.more === 1 ? '' : 's'}.`);
+      lines.push(`- ${HILL_LINE}`);
+    }
+    if (r.chains.length) lines.push('', 'CHAINS (rules change, signs decide):', ...r.chains.map((c) => `- ${c.state}: ${c.rule}`));
+    if (r.roads.length) lines.push('', 'ROAD CONDITIONS (or call 511):', ...r.roads.map((x) => `- ${x.state}: ${x.href}`));
+  }
   if (sheet.weather) {
     const w = sheet.weather;
-    lines.push('', `ROUTE AND WEATHER (checked ${new Date(w.checkedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}):`, `Route checked: ${w.route}`);
+    lines.push('', `WEATHER ON THE ROUTE (checked ${stamp(w.checkedAt)}):`, `Route checked: ${w.route}`);
     lines.push(...(w.warnings.length ? w.warnings.map((x) => `- ${x}`) : ['- No weather warnings on the route at the time of the check.']));
     lines.push(...w.advice.map((x) => `- ${x}`));
     lines.push('- Weather can change. A forecast does not mean the road is open or safe: check the state 511 / DOT site and drive to conditions.');

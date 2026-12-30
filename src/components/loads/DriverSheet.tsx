@@ -6,7 +6,7 @@ import { ArrowLeft, Check, Copy, Printer, Send } from 'lucide-react';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
 import { fetchRecord, fetchRecords } from '@/lib/api';
-import { buildDriverSheet, sheetFingerprint, sheetState, sheetToText, type DriverSheet } from '@/lib/driverSheet';
+import { GPS_LINE, HILL_LINE, buildDriverSheet, sheetFingerprint, sheetState, sheetToText, type DriverSheet } from '@/lib/driverSheet';
 import { withLoadDefaults } from '@/lib/loads';
 import { loadDispatcherName, loadDispatcherPhone, saveDispatcherPhone } from '@/lib/storage';
 import type { Carrier } from '@/types/carrier';
@@ -280,9 +280,39 @@ function SheetBody({ sheet, version }: { sheet: DriverSheet; version: number }) 
           </ul>
         </section>
       )}
+      {sheet.route && (
+        <section className={`rounded-lg border-2 p-3 ${sheet.route.limits.length ? 'border-red-600' : 'border-slate-300'}`}>
+          <h2 className="font-bold uppercase">Route</h2>
+          <p className="text-xs">Checked {when(sheet.route.checkedAt)}</p>
+          <p className="my-1 text-base font-bold">{sheet.route.name}{sheet.route.miles !== null && `, ${sheet.route.miles.toLocaleString('en-US')} miles`}, about {sheet.route.driving} of driving</p>
+          <ul className="list-disc pl-5">
+            {sheet.route.limits.map((r) => <li key={r} className="font-bold text-red-700">Not allowed for this truck: {r}</li>)}
+            {sheet.route.trouble.map((r) => <li key={r}>{r}</li>)}
+            <li className="font-semibold">{GPS_LINE}</li>
+          </ul>
+          {sheet.route.hills && (
+            <div className="mt-3">
+              <h3 className="font-bold">Hills <span className="font-normal">(miles from the pickup, worked out from map heights)</span></h3>
+              <ul className="list-disc pl-5">
+                <li>{sheet.route.hills.summary}</li>
+                {(sheet.route.hills.steep.length ? sheet.route.hills.steep : ['No long steep hill found.']).map((r) => <li key={r}>{r}</li>)}
+                {sheet.route.hills.more > 0 && <li>And {sheet.route.hills.more} smaller steep part{sheet.route.hills.more === 1 ? '' : 's'}.</li>}
+                <li className="font-semibold">{HILL_LINE}</li>
+              </ul>
+            </div>
+          )}
+          {sheet.route.chains.length > 0 && (
+            <div className="mt-3">
+              <h3 className="font-bold">Snow chains <span className="font-normal">(rules change, signs decide)</span></h3>
+              <ul className="list-disc pl-5">{sheet.route.chains.map((c) => <li key={c.state}><strong>{c.state}:</strong> {c.rule}</li>)}</ul>
+            </div>
+          )}
+          {sheet.route.roads.length > 0 && <p className="mt-3 break-words"><strong>Road conditions, or call 511:</strong> {sheet.route.roads.map((r) => `${r.state} ${r.href.replace(/^https:\/\/(www\.)?|\/$/g, '')}`).join(', ')}</p>}
+        </section>
+      )}
       {sheet.weather && (
         <section className={`break-inside-avoid rounded-lg border-2 p-3 ${sheet.weather.level === 'red' ? 'border-red-600' : sheet.weather.level === 'amber' ? 'border-amber-500' : 'border-slate-300'}`}>
-          <h2 className="mb-1 font-bold uppercase">Route and weather</h2>
+          <h2 className="mb-1 font-bold uppercase">Weather on the route</h2>
           <p className="text-xs">Checked {new Date(sheet.weather.checkedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {sheet.weather.route}</p>
           <ul className="list-disc pl-5">
             {(sheet.weather.warnings.length ? sheet.weather.warnings : ['No weather warnings on the route at the time of the check.']).map((r) => (

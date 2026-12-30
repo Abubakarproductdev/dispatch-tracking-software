@@ -12,6 +12,7 @@ import { isBooked, timeLeft } from '@/lib/deal';
 import type { TaskView, Tool, Workflow, WorkflowContext } from '@/lib/loadWorkflow';
 import { docState, isUsable } from '@/lib/documents';
 import { bolProblems, checkCallStatus, hasStatus, lastUpdate } from '@/lib/tracking';
+import { routeCheckState } from '@/lib/routeCheck';
 import type { DocType } from '@/types/document';
 import type { LoadFields, LoadStage } from '@/types/loadRecord';
 
@@ -75,9 +76,9 @@ export const MAIN_STEPS: MainStepRule[] = [
     tasks: { 'rc.request': 'Asked for it', 'rc.received': 'Received', 'rc.review': 'Every line checked', 'rc.fix': 'Mistakes corrected', 'rc.small_print': 'Small print read', 'rc.available': 'Load still open', 'rc.signed': 'Signed', 'rc.sent_back': 'Sent back', 'rc.stored': 'Signed copy saved' },
   },
   {
-    id: 'brief', title: 'Tell the driver', tools: ['sheet', 'hours'], papers: [],
+    id: 'brief', title: 'Tell the driver', tools: ['sheet', 'gps_check', 'hours'], papers: [],
     tasks: {
-      'tell.carrier': 'Carrier told: booked', 'tell.pu_number': 'Pickup number', 'tell.sheet': 'Sheet sent', 'tell.ack': 'Driver confirmed', 'tell.hours': 'Driver has hours', 'tell.trailer': 'Trailer ready', 'tell.reefer': 'Reefer pre-cooled',
+      'tell.carrier': 'Carrier told: booked', 'tell.pu_number': 'Pickup number', 'tell.sheet': 'Sheet sent', 'tell.ack': 'Driver confirmed', 'tell.gps': 'Truck GPS checked', 'tell.hours': 'Driver has hours', 'tell.trailer': 'Trailer ready', 'tell.reefer': 'Reefer pre-cooled',
       'tell.broker_driver': 'Broker has driver details', 'tell.tracking': 'Tracking agreed', 'tell.app': 'App accepted', 'tell.advance': 'Fuel advance',
     },
   },
@@ -211,9 +212,12 @@ function warningFor(id: MainStepId, x: WorkflowContext): string | null {
       const rc = rcState(load).state;
       return rc === 'wrong' ? 'RC has mistakes: do not sign' : rc === 'stale' ? 'Load changed: get a new RC' : null;
     }
-    case 'brief':
+    case 'brief': {
+      const gps = routeCheckState(load);
+      if (!hasStatus(load, 'delivered') && (gps === 'different' || gps === 'changed')) return gps === 'different' ? 'Driver’s GPS shows another way' : 'Route changed: driver must check it again';
       // The stage goes to “RC signed” by itself when every booking check is fine.
       return signed && isBooked(load) && !rolling && BEFORE_READY.includes(load.stage) ? 'Checks still open: see “needed for the next stage” under the steps' : null;
+    }
     case 'pickup':
       if (!signed && !rolling) return isBooked(load) ? 'RC not signed: do not send the truck' : null;
       return lateToTell(load) ?? null;
