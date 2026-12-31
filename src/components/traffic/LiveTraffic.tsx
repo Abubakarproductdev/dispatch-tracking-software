@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, CircleDollarSign, Clock, Flag, Gauge, Loader2, MapPin, RefreshCw, Route, TrafficCone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { HillsCard } from '@/components/routes/Hills';
-import { Field, cardClass, fieldClass, numberText, outlineClass, primaryClass, toNumber, usd } from '@/components/loads/fields';
+import { Field, cardClass, fieldClass, numberText, outlineClass, primaryClass, toNumber, usd } from '@/components/ui/fields';
 import { useNow } from '@/components/ui/useNow';
+import { useWorkspace } from '@/components/workspace/Workspace';
 import { fetchLiveRoute, fetchRecords } from '@/lib/api';
-import { isExceptionStage, stageIndex } from '@/lib/loadStages';
-import { addressOf, spell, tripStops, typedLocation } from '@/lib/routing/trip';
+import { NOT_LOADED_YET, withLoadDefaults } from '@/lib/loads';
+import { addressOf, spell, tripStops } from '@/lib/routing/trip';
 import { lastUpdate } from '@/lib/tracking';
 import type { Truck } from '@/types/fleet';
 import type { LiveIncident, LiveResponse, LiveRoute, LiveTruck } from '@/types/live';
@@ -62,7 +63,7 @@ export function LiveTraffic() {
     Promise.all([fetchRecords<LoadRecord>('loads'), fetchRecords<Truck>('trucks')]).then(
       ([l, t]) => {
         if (!here) return;
-        setLoads(l.filter((x) => !isExceptionStage(x.stage) && stageIndex(x.stage) < stageIndex('loaded')));
+        setLoads(l.map((x) => withLoadDefaults(x)).filter((x) => NOT_LOADED_YET.includes(x.stage)));
         setTrucks(t);
       },
       () => here && setListProblem(true)
@@ -91,9 +92,23 @@ export function LiveTraffic() {
     const t = trucks.find((x) => x.id === l.truckId);
     setTo(stop ? addressOf(stop) : '');
     setDueAt(stop?.dueAt ?? null);
-    setFrom(lastUpdate(l)?.location || t?.availability?.location || typedLocation(l.call.miles.currentTruckLocation));
+    setFrom(lastUpdate(l)?.location || t?.availability?.location || l.call.miles.currentTruckLocation);
     pickTruck(t?.id ?? '');
   };
+
+  // The active load and truck are picked already, once. Both can still be changed here.
+  const active = useWorkspace().active;
+  const [filledFrom, setFilledFrom] = useState('');
+  const activeKey = `${active.loadId ?? ''}/${active.truckId ?? ''}`;
+  if (trucks.length + loads.length > 0 && activeKey !== '/' && activeKey !== filledFrom) {
+    setFilledFrom(activeKey);
+    if (loads.some((l) => l.id === active.loadId)) pickLoad(active.loadId!);
+    const t = trucks.find((x) => x.id === active.truckId);
+    if (t) {
+      pickTruck(t.id);
+      if (t.availability?.location) setFrom(t.availability.location);
+    }
+  }
 
   const calculate = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -154,7 +169,7 @@ export function LiveTraffic() {
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {SIZES.map((s) => <Field key={s.key} label={s.label} unit={s.unit} placeholder={s.hint} numeric value={sizes[s.key]} onChange={(v) => setSizes((all) => ({ ...all, [s.key]: v }))} />)}
           </div>
-          <p className={`mt-2 text-sm ${QUIET}`}>Used for this check only. <Link href="/drivers-trucks" className="font-semibold text-blue-700 underline dark:text-blue-300">Save sizes on the truck</Link></p>
+          <p className={`mt-2 text-sm ${QUIET}`}>Used for this check only. <Link href="/carriers" className="font-semibold text-blue-700 underline dark:text-blue-300">Save sizes on the truck</Link></p>
         </details>
         <button type="submit" disabled={working} className={`${primaryClass} mt-4 w-full sm:w-auto`}>
           {working ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : answer ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : <Route className="h-4 w-4" aria-hidden="true" />}

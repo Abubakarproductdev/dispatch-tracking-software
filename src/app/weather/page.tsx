@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/records/RecordParts';
-import { RouteWeatherPanel } from '@/components/weather/RouteWeatherPanel';
+import { WeatherForLoad } from '@/components/weather/WeatherForLoad';
 
 export const metadata = { title: 'Route weather · Dispatch Desk' };
 
@@ -10,7 +10,7 @@ export default function Page() {
         title="Route weather"
         description="Type the route you chose: pickup, the cities on the way and the delivery. See the weather at each place for the hour the truck gets there."
       />
-      <RouteWeatherPanel />
+      <WeatherForLoad />
     </main>
   );
 }

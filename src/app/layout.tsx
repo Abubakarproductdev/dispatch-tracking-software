@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
 import { AppSidebar } from '@/components/layout/AppSidebar';
+import { ActiveBar } from '@/components/workspace/ActiveBar';
+import { WorkspaceProvider } from '@/components/workspace/Workspace';
 import './globals.css';
 
 const geistSans = Geist({
@@ -17,7 +19,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'Dispatch Desk',
   description:
-    'Dispatch operations workspace for truck dispatchers: broker calls, carriers, loads, tracking, documents and invoices.',
+    'For truck dispatchers: carriers, loads, broker calls and dispatch, step by step.',
 };
 
 export default function RootLayout({
@@ -35,8 +37,13 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <AppSidebar />
         </Suspense>
-        {/* Each page renders its own <main> (Module 1 already has one). */}
-        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+        {/* Each page renders its own <main>. */}
+        <WorkspaceProvider>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <ActiveBar />
+            {children}
+          </div>
+        </WorkspaceProvider>
       </body>
     </html>
   );

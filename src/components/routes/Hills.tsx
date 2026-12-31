@@ -2,7 +2,7 @@
 
 import { useState, type PointerEvent } from 'react';
 import { ArrowDownRight, ArrowUpRight, ExternalLink, Link2, Mountain, MoveDown, MoveUp, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { cardClass } from '@/components/loads/fields';
+import { cardClass } from '@/components/ui/fields';
 import { hillPlace, hillText, worstDown } from '@/lib/routing/hills';
 import { chainRules, roadPages } from '@/lib/routing/roadRules';
 import type { RouteHill, RouteHills } from '@/types/trip';

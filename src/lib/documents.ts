@@ -17,6 +17,9 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
   boc3: 'BOC-3 (process agent filing)',
   dot_registration: 'DOT letter',
   drivers_license: 'Driver’s license (only if really needed)',
+  medical_card: 'Medical card',
+  registration: 'Registration / cab card',
+  inspection: 'Annual inspection',
   carrier_packet: 'Carrier packet',
   rate_confirmation: 'Rate confirmation (RC)',
   rate_confirmation_signed: 'Rate confirmation, signed copy',
@@ -37,9 +40,9 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
 export const DOC_TYPES_FOR: Record<DocOwnerType, DocType[]> = {
   carrier: ['mc_certificate', 'coi', 'w9', 'voided_check', 'noa', 'hazmat_permit', 'liquor_permit', 'dispatch_agreement', 'boc3', 'dot_registration', 'drivers_license', 'permit', 'other'],
   broker: ['carrier_packet', 'other'],
-  driver: ['drivers_license', 'permit', 'other'],
-  truck: ['permit', 'photo', 'other'],
-  load: ['rate_confirmation', 'rate_confirmation_signed', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'scale_ticket', 'detention_evidence', 'layover_tonu_evidence', 'temperature_record', 'invoice', 'photo', 'other'],
+  driver: ['drivers_license', 'medical_card', 'permit', 'other'],
+  truck: ['registration', 'inspection', 'permit', 'photo', 'other'],
+  load: ['rate_confirmation', 'carrier_packet', 'rate_confirmation_signed', 'driver_sheet', 'bol', 'pod', 'lumper_receipt', 'scale_ticket', 'detention_evidence', 'layover_tonu_evidence', 'temperature_record', 'invoice', 'photo', 'other'],
 };
 
 export const DOC_STATUS_LABELS: Record<DocumentStatus, string> = {

@@ -10,7 +10,7 @@ import type { DocumentStatus } from '@/types/carrier';
 import type { DocOwnerType, DocType, DocumentRecord } from '@/types/document';
 
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950';
-const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500';
+const labelClass = 'mb-1 block text-sm font-medium';
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const DOC_STATUS_TONE: Record<DocumentStatus, 'green' | 'amber' | 'red' | 'slate'> = { checked: 'green', received: 'amber', needs_replacement: 'red', missing: 'slate', requested: 'amber' };
 
@@ -18,9 +18,9 @@ export const DOC_STATUS_TONE: Record<DocumentStatus, 'green' | 'amber' | 'red' |
 export function DocumentsPanel({
   ownerType,
   ownerId,
-  yourName,
+  yourName: typedName,
   title = 'Files',
-  subtitle = 'Kept privately on the server (never in the browser). Uploading a file does not make anyone “legal” or “compliant”: check it, then set it to Checked.',
+  subtitle = 'Look at each file yourself, then set it to Checked.',
   presetType,
   onChange,
 }: {
@@ -33,6 +33,7 @@ export function DocumentsPanel({
   /** Called with this owner's documents after every load / change. */
   onChange?: (docs: DocumentRecord[]) => void;
 }) {
+  const yourName = typedName.trim() || 'name not given';
   const [docs, setDocs] = useState<DocumentRecord[] | null>(null);
   const [type, setType] = useState<DocType>(presetType ?? DOC_TYPES_FOR[ownerType][0]);
   const [preview, setPreview] = useState<string | null>(null);
@@ -60,7 +61,6 @@ export function DocumentsPanel({
 
   const upload = async () => {
     const file = fileInput.current?.files?.[0];
-    if (!yourName.trim()) return setError('Enter your name first.');
     if (!file) return setError('Pick a file first.');
     if (file.size > MAX_FILE_BYTES) return setError('The file is bigger than 20 MB. Send a smaller copy.');
     setBusy(true);
@@ -89,7 +89,6 @@ export function DocumentsPanel({
   };
 
   const setStatus = async (d: DocumentRecord, status: DocumentStatus) => {
-    if (!yourName.trim()) return setError('Enter your name first.');
     setBusy(true);
     setError(null);
     try {
@@ -103,12 +102,10 @@ export function DocumentsPanel({
   };
 
   const remove = async (d: DocumentRecord) => {
-    if (!yourName.trim()) return setError('Enter your name first.');
-    const why = window.prompt(`Delete “${d.fileName}” for good? Write why (needed for the change log):`);
-    if (!why?.trim()) return;
+    if (!window.confirm(`Delete “${d.fileName}” for good? It cannot be brought back.`)) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/files/${d.id}?reason=${encodeURIComponent(`${why.trim()} (by ${yourName.trim()})`)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/files/${d.id}?reason=${encodeURIComponent(`Deleted by ${yourName}`)}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(((await res.json()) as { error?: string }).error ?? 'Delete failed');
       show((docs ?? []).filter((x) => x.id !== d.id));
     } catch (e) {

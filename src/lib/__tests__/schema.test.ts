@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyBrokerFields } from '../brokers';
 import { emptyCarrierFields } from '../carrierReadiness';
 import { COLLECTIONS } from '../collections';
 import { emptyDriverFields, emptyTruckFields } from '../fleet';
+import { emptyLoad } from '../loads';
 import { INDEXES, SCHEMA, mongoValidator, schemaProblems } from '../schema';
 
 test('new, empty records fit the schema', () => {
   assert.deepEqual(schemaProblems('carriers', { ...emptyCarrierFields() }), []);
   assert.deepEqual(schemaProblems('trucks', { ...emptyTruckFields() }), []);
   assert.deepEqual(schemaProblems('drivers', { ...emptyDriverFields() }), []);
-  assert.deepEqual(schemaProblems('brokers', { ...emptyBrokerFields() }), []);
+  assert.deepEqual(schemaProblems('loads', { ...emptyLoad() }), []);
+  assert.deepEqual(schemaProblems('market_rates', { city: '', state: 'TX', equipment: 'reefer', outPerMile: null, inPerMile: 2.1, loads: null, trucks: null, seenOn: '2026-12-31', source: '', note: '' }), []);
 });
 
 test('wrong data is refused with a clear reason', () => {

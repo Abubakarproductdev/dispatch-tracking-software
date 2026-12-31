@@ -212,6 +212,14 @@ function limitText(n: NonNullable<HereSection['notices']>[number], where: string
   return `${what.charAt(0).toUpperCase()}${what.slice(1)}${where ? ` on ${where}` : ''}`;
 }
 
+const hasSize = (n: NonNullable<HereSection['notices']>[number]) => (n.details ?? []).some((d) => d.maxHeight || d.maxWidth || d.maxLength || d.maxWeight || d.maxGrossWeight);
+
+/** Roads that are closed to trucks: "No trucks on Terminal Dr, TN, in the first 0.5 miles". `from`, `to` and `all` in meters. */
+function closedText(roads: string[], state: string, from: number, to: number, all: number): string {
+  const spot = to < 2 * METERS_PER_MILE ? `, in the first ${Math.max(0.1, to / METERS_PER_MILE).toFixed(1)} miles` : all - from < 2 * METERS_PER_MILE ? `, in the last ${Math.max(0.1, (all - from) / METERS_PER_MILE).toFixed(1)} miles` : '';
+  return `No trucks on ${[roads.slice(0, 2).join(' and ') || 'a small road', state].filter(Boolean).join(', ')}${spot}`;
+}
+
 /** All tolls of a section. null = at least one toll has no price. */
 function tollsOf(section: HereSection, seen: Set<string>): { low: number; high: number } | null {
   // HERE can say that there is a toll booth without knowing its price.
@@ -268,6 +276,8 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
       const scale = spanTotal > 0 ? total / spanTotal : 0;
       const times = line.map((_, i) => (line.length > 1 ? (i / (line.length - 1)) * total : 0));
       const seenIncidents = new Set<number>();
+      const closed = new Map<number, { roads: Set<string>; state: string; from: number; to: number }>();
+      let driven = 0;
       const first = points.length;
       let at = 0;
       spans.forEach((span, i) => {
@@ -286,8 +296,17 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
         if (road) roads.set(road, (roads.get(road) ?? 0) + (span.length ?? 0));
         for (const index of span.notices ?? []) {
           const n = section.notices?.[index];
-          if (n?.severity === 'critical') limits.add(limitText(n, where));
+          if (n?.severity !== 'critical') continue;
+          if (hasSize(n)) {
+            limits.add(limitText(n, where));
+            continue;
+          }
+          const c = closed.get(index) ?? { roads: new Set<string>(), state: span.stateCode ?? '', from: driven, to: driven };
+          const name = numberOf(span) ?? span.names?.[0]?.value;
+          if (name) c.roads.add(name);
+          closed.set(index, { ...c, to: driven + (span.length ?? 0) });
         }
+        driven += span.length ?? 0;
         for (const index of span.incidents ?? []) {
           const x = section.incidents?.[index];
           if (!x || seenIncidents.has(index)) continue;
@@ -300,6 +319,7 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
         }
         at += length;
       });
+      for (const c of closed.values()) limits.add(closedText([...c.roads], c.state, c.from, c.to, driven));
       const placed = new Set(spans.flatMap((s) => s.notices ?? []));
       (section.notices ?? []).forEach((n, i) => {
         if (n.severity === 'critical' && !placed.has(i)) limits.add(limitText(n, ''));

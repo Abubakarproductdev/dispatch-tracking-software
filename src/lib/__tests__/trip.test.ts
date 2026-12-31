@@ -92,6 +92,14 @@ test('a route answer: miles, traffic delay, tolls and limits', () => {
   assert.deepEqual(r.minutes, [0, 60, 120]);
 });
 
+test('a road closed to trucks says where it is', () => {
+  const [r] = readRoutes(answer({
+    spans: [{ offset: 0, duration: 60, length: 300, stateCode: 'TN', notices: [0] }, { offset: 1, duration: 60, length: 500, stateCode: 'TN', names: [{ value: 'Terminal Dr' }], notices: [0] }, { offset: 1, duration: 7000, length: 200_000, stateCode: 'TN' }],
+    notices: [{ title: 'Violated vehicle restriction.', code: 'violatedVehicleRestriction', severity: 'critical', details: [{ type: 'violatedTransportMode' }] }],
+  }));
+  assert.deepEqual(r.limits, ['No trucks on Terminal Dr, TN, in the first 0.5 miles']);
+});
+
 test('tolls: none is zero, a missing price is unknown', () => {
   assert.equal(readRoutes(answer())[0].tollHigh, 0);
   assert.equal(readRoutes(answer({ tolls: [{ fares: [] }] }))[0].tollHigh, null);

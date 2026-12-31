@@ -257,6 +257,9 @@ export function emptyCarrierFields(): CarrierFields {
     haulsHazmat: false,
     haulsLiquor: false,
     profile: emptyCarrierProfile(),
+    insurance: { agentName: '', agentPhone: '', autoLiability: null, cargo: null },
+    costPerMile: null,
+    costSheet: null,
     documents,
     manuallyBlocked: false,
     blockReason: '',
@@ -271,6 +274,10 @@ export function withCarrierDefaults(saved: Partial<CarrierFields>): CarrierField
     ...base,
     ...saved,
     profile: { ...base.profile, ...(saved.profile ?? {}) },
+    insurance: { ...base.insurance, ...(saved.insurance ?? {}) },
+    // Older numbers did not say whether tolls are in them.
+    costPerMile: saved.costPerMile ? { ...saved.costPerMile, tollsIncluded: saved.costPerMile.tollsIncluded ?? 'unknown' } : null,
+    costSheet: saved.costSheet ?? null,
     documents: { ...base.documents, ...(saved.documents ?? {}) },
   };
 }

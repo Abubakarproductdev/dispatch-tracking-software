@@ -27,34 +27,6 @@ export type LumperPayer =
 
 export type LumperReimburse = 'yes' | 'no' | 'partial' | 'unknown';
 
-export interface TruckProfile {
-  id: string;
-  carrierName: string;
-  truckLabel: string;
-  equipment: EquipmentType;
-  lengthFeet: number | null;
-  interiorLengthIn: number | null;
-  interiorWidthIn: number | null;
-  interiorHeightIn: number | null;
-  maxPayloadLbs: number | null;
-  gvwrLbs: number | null;
-  hasLiftgate: boolean;
-  liftgateCapacityLbs: number | null;
-  hasPalletJack: boolean;
-  palletSpaces: number | null;
-  hasStrapsOrLoadBars: boolean;
-  hasTarpsAndChains: boolean;
-  securementTools: string;
-  reeferTempMinF: number | null;
-  reeferTempMaxF: number | null;
-  hazmatCertified: boolean;
-  baseLocation: string;
-  maxRadiusOrLanes: string;
-  returnHomeNote: string;
-  minTargetPerTotalMile: number | null;
-  operatingCostPerMile: number | null;
-}
-
 export interface FirstQuestionsChecklist {
   loadStillAvailable: boolean;
   pickupTimeCorrect: boolean;
@@ -171,7 +143,8 @@ export interface LoadDraft {
   firstQuestions: FirstQuestionsChecklist;
   loadBasics: {
     loadType: LoadType;
-    equipmentRequired: EquipmentType;
+    /** null = the broker did not say. */
+    equipmentRequired: EquipmentType | null;
     requiredLengthFeet: number | null;
     reeferTempMinF: number | null;
     reeferTempMaxF: number | null;
@@ -263,6 +236,6 @@ export interface LoadDraft {
     negotiationBufferPercent: number | null;
   };
   bookingChecklist: BookingChecklist;
-  /** Payment and paperwork terms asked on the broker call. Missing on older drafts. */
-  terms?: BrokerCallTerms;
+  /** Payment and paperwork terms asked on the broker call. */
+  terms: BrokerCallTerms;
 }

@@ -2,11 +2,8 @@
  * Browser-side helpers for talking to the Dispatch Desk API.
  * Pages use these instead of calling fetch() directly.
  */
-import { todayLocal } from '@/lib/carrierReadiness';
 import type { LiveRequest, LiveResponse } from '@/types/live';
-import type { TripRequest, TripResponse } from '@/types/trip';
-import type { FinishResult, StartCall } from '@/lib/calls/server';
-import type { CallFields, CallRecord } from '@/types/call';
+import type { TripPlace, TripRequest, TripResponse, TruckKind } from '@/types/trip';
 import type { RouteWeatherResponse, UsageView, WaypointInput } from '@/types/weather';
 import type { ActivityEntry, CollectionName, DbRecord, RecordFields } from '@/lib/db';
 
@@ -73,28 +70,6 @@ export async function fetchActivity(filter: { collection?: CollectionName; recor
   return data.activity;
 }
 
-/** The Call Desk "Save to Loads" button, and the form on the Loads page (from: 'loads'). */
-export async function saveCallToLoads(draft: unknown, from?: 'loads') {
-  return request<{
-    load: DbRecord & { id: string };
-    updatedExisting: boolean;
-    broker: { id: string; name: string; created: boolean } | null;
-    carrierName: string;
-    truckLabel: string;
-  }>('/api/loads/from-call-desk', { method: 'POST', body: JSON.stringify({ draft, from }) });
-}
-
-// --- Calls -----------------------------------------------------------------
-
-export const startCall = (input: StartCall) =>
-  request<{ call: CallRecord }>('/api/calls', { method: 'POST', body: JSON.stringify(input) }).then((r) => r.call);
-
-export const autosaveCall = (id: string, fields: Partial<CallFields>) =>
-  request<{ call: CallRecord }>(`/api/calls/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ fields }) }).then((r) => r.call);
-
-export const finishCall = (id: string, fields: Partial<CallFields>) =>
-  request<FinishResult>(`/api/calls/${encodeURIComponent(id)}/finish`, { method: 'POST', body: JSON.stringify({ fields, today: todayLocal() }) });
-
 // --- Weather (Xweather and Tomorrow.io, through this app's server) ------------
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
@@ -105,6 +80,10 @@ export const fetchWeatherStatus = () => request<{ usage: UsageView[] }>('/api/we
 export const fetchTripStatus = () => request<{ connected: boolean }>('/api/trip');
 /** Times, all ways, tolls, traffic and ice for a load. Takes some seconds. */
 export const planTripOnMap = (input: TripRequest) => request<TripResponse>('/api/trip', post(input));
+/** Where is this place? null = the map does not know it. */
+export const findPlace = (text: string) => request<{ place: TripPlace | null }>(`/api/place?q=${encodeURIComponent(text)}`).then((r) => r.place);
+/** Truck miles and driving minutes between two places. */
+export const fetchMiles = (from: string, to: string, kind: TruckKind) => request<{ miles: number; minutes: number; from: TripPlace; to: TripPlace }>('/api/miles', post({ from, to, kind }));
 /** Truck routes to the pickup with the traffic of now. */
 export const fetchLiveRoute = (input: LiveRequest, signal?: AbortSignal) => request<LiveResponse>('/api/traffic', { ...post(input), signal });
 export const checkRouteWeather = (waypoints: WaypointInput[]) => request<RouteWeatherResponse>('/api/weather/route', post({ waypoints }));

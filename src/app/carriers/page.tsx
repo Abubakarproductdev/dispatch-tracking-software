@@ -1,13 +1,7 @@
-import { Suspense } from 'react';
-import { CarriersPage } from '@/components/carriers/CarriersPage';
+import { CarrierAssignment } from '@/components/carriers/CarrierAssignment';
 
-// Readiness uses today's date (for COI expiry), so the page renders on each visit, not at build time.
+export const metadata = { title: 'Carrier Assignment · Dispatch Desk' };
+
 export default function Page() {
-  return (
-    <Suspense
-      fallback={<main className="p-6 text-sm text-slate-500">Loading carriers…</main>}
-    >
-      <CarriersPage />
-    </Suspense>
-  );
+  return <CarrierAssignment />;
 }

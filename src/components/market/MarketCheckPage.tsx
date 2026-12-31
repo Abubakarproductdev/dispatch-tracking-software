@@ -5,9 +5,13 @@ import { History, Loader2, NotebookPen, TrendingUp } from 'lucide-react';
 import { PageHeader, StatusPill } from '@/components/records/RecordParts';
 import { SectionCard, inputClassName, parseNumericInput } from '@/components/ui/Controls';
 import { useYourName } from '@/components/ui/useYourName';
+import { useWorkspace } from '@/components/workspace/Workspace';
+import { truckText } from '@/lib/carrierSummary';
 import { fetchRecords, saveNewRecord } from '@/lib/api';
 import { todayLocal } from '@/lib/carrierReadiness';
+import { costPerMile as workOutCost } from '@/lib/costPerMile';
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
+import { cityOf, firstPickup, lastDelivery, loadName, milesOf } from '@/lib/loads';
 import { ageText, calculateOffer, historyFromLoad, historyFromObservation, marketHistory, type HistoryRecord, type OfferInput, type RateStats } from '@/lib/market';
 import type { EquipmentType } from '@/types/load';
 import type { LoadRecord } from '@/types/loadRecord';
@@ -125,13 +129,46 @@ export function MarketCheckPage() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
 
+  // The active truck fills in what it knows, once. Everything stays editable.
+  const { carrier, truck, load } = useWorkspace();
+  const [filledFrom, setFilledFrom] = useState('');
+  if (truck && truck.id !== filledFrom) {
+    setFilledFrom(truck.id);
+    setEquipment(truck.equipment);
+    if (truck.availability?.location) setTruckAt(truck.availability.location);
+    if (truck.milesPerGallon !== null) setOffer((o) => ({ ...o, mpg: truck.milesPerGallon }));
+  }
+
+  // Diesel and the cost without fuel come from the calculator of Step 1. A typed total cannot be split.
+  const sheet = carrier?.costPerMile?.source === 'calculated' ? carrier.costSheet : null;
+  const costs = sheet ? workOutCost(sheet) : null;
+  const costKey = costs?.perMile != null && costs.fuelPerMile !== null ? `${carrier!.id} ${costs.perMile} ${costs.fuelPerMile} ${sheet!.fuelPrice}` : '';
+  const [costsFrom, setCostsFrom] = useState('');
+  if (costKey && costKey !== costsFrom) {
+    setCostsFrom(costKey);
+    setOffer((o) => ({ ...o, mpg: o.mpg ?? sheet!.milesPerGallon, fuelPrice: sheet!.fuelPrice, costPerMile: Math.round((costs!.perMile! - sheet!.fuelPrice! / sheet!.milesPerGallon!) * 1000) / 1000 }));
+  }
+
+  // The active load fills in its places, miles and rate, again only when they change.
+  const m = load ? milesOf(load) : null;
+  const known = load ? { from: cityOf(firstPickup(load)), to: cityOf(lastDelivery(load)), at: load.call.miles.currentTruckLocation.trim(), empty: m!.empty, loaded: m!.loaded, rate: load.call.rate.brokerBaseRate, tolls: load.flow?.tolls ?? null } : null;
+  const loadKey = known && (known.from || known.to) ? JSON.stringify([load!.id, known]) : '';
+  const [loadFrom, setLoadFrom] = useState('');
+  if (loadKey && loadKey !== loadFrom) {
+    setLoadFrom(loadKey);
+    setPickup(known!.from);
+    setDelivery(known!.to);
+    if (known!.at) setTruckAt(known!.at);
+    setOffer((o) => ({ ...o, deadheadMiles: known!.empty, loadedMiles: known!.loaded, rate: known!.rate, tolls: known!.tolls }));
+  }
+
   useEffect(() => {
     // Clock and saved values exist only in the browser: read after hydration so server and client HTML match.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setToday(todayLocal());
     try {
       const saved = JSON.parse(localStorage.getItem(COSTS_KEY) ?? '{}') as Partial<OfferInput>;
-      setOffer((o) => ({ ...o, mpg: saved.mpg ?? null, fuelPrice: saved.fuelPrice ?? null, costPerMile: saved.costPerMile ?? null }));
+      setOffer((o) => ({ ...o, mpg: o.mpg ?? saved.mpg ?? null, fuelPrice: o.fuelPrice ?? saved.fuelPrice ?? null, costPerMile: o.costPerMile ?? saved.costPerMile ?? null }));
     } catch {
       /* nothing saved yet */
     }
@@ -201,7 +238,8 @@ export function MarketCheckPage() {
       <PageHeader title="Market Check" note="History is from your own records, not today's market." description="Work out what an offer pays after costs, and compare it with loads you booked before." />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-        <SectionCard title="The offer" subtitle="Everything here is typed by you.">
+        <SectionCard title="The offer" subtitle="You can change everything here.">
+          {truck && <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">Truck of {carrier?.companyName.trim() || 'the active carrier'}: {truckText(truck)}{loadKey && `. Load ${loadName(load!)}`}</p>}
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
               <label htmlFor="m-truck" className={label}>Truck is now in</label>

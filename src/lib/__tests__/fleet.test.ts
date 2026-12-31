@@ -1,14 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_TRUCK_PROFILES, createEmptyLoadDraft } from '@/lib/defaults';
-import { checkTruckCompatibility } from '@/lib/compatibility';
 import {
   emptyDriverFields,
   emptyTruckFields,
-  fromTruckProfile,
   getDriverWarnings,
   getTruckWarnings,
-  toTruckProfile,
   truckLabel,
 } from '../fleet';
 import type { TruckFields } from '@/types/fleet';
@@ -29,25 +25,7 @@ function boxTruck26(): TruckFields & { id: string } {
   };
 }
 
-test('plan test: a 26 ft box truck with 10,000 lb payload warns on a 12,000 lb load', () => {
-  const profile = toTruckProfile(boxTruck26(), 'Test Freight LLC');
-  const draft = createEmptyLoadDraft(profile);
-  draft.freight.totalWeightLbs = 12000;
-
-  const issues = checkTruckCompatibility(draft, profile);
-  const weight = issues.find((i) => i.id === 'weight-exceeded');
-  assert.ok(weight, 'expected a weight warning');
-  assert.match(weight.message, /12,000 lbs.*10,000 lbs/);
-});
-
-test('the same truck has no weight warning on a 9,000 lb load', () => {
-  const profile = toTruckProfile(boxTruck26(), 'Test Freight LLC');
-  const draft = createEmptyLoadDraft(profile);
-  draft.freight.totalWeightLbs = 9000;
-  assert.equal(checkTruckCompatibility(draft, profile).some((i) => i.id === 'weight-exceeded'), false);
-});
-
-test('truck label reads like the Call Desk labels', () => {
+test('truck label has the unit, size and type', () => {
   assert.equal(truckLabel(boxTruck26()), 'Unit 26 — 26ft Box / Straight Truck');
   assert.equal(truckLabel({ unitNumber: 'PO-1', lengthFeet: null, equipment: 'power_only' }), 'PO-1 — Power Only');
 });
@@ -68,19 +46,6 @@ test('reefer needs a temperature range; power only needs no length or payload', 
 
   const powerOnly = { ...boxTruck26(), equipment: 'power_only' as const, lengthFeet: null, maxPayloadLbs: null, hasLiftgate: false };
   assert.deepEqual(getTruckWarnings(powerOnly), []);
-});
-
-test('importing a Call Desk profile keeps all its numbers', () => {
-  const sample = DEFAULT_TRUCK_PROFILES[0];
-  const imported = fromTruckProfile(sample, 'carrier-9');
-  assert.equal(imported.unitNumber, 'Unit 104');
-  assert.equal(imported.maxPayloadLbs, sample.maxPayloadLbs);
-  assert.equal(imported.minTargetPerTotalMile, sample.minTargetPerTotalMile);
-  assert.equal(imported.carrierId, 'carrier-9');
-
-  const roundTrip = toTruckProfile({ ...imported, id: 'x' }, sample.carrierName);
-  assert.equal(roundTrip.maxPayloadLbs, sample.maxPayloadLbs);
-  assert.equal(roundTrip.equipment, sample.equipment);
 });
 
 test('driver warnings: expired CDL, medical card soon, truck from another carrier', () => {

@@ -9,6 +9,7 @@ import type { CallFields } from '@/types/call';
 import type { CarrierFields } from '@/types/carrier';
 import type { DocumentFields } from '@/types/document';
 import type { DriverFields, TruckFields } from '@/types/fleet';
+import type { MarketRateFields } from '@/types/flow';
 import type { InvoiceFields } from '@/types/invoice';
 import type { MarketObservationFields } from '@/types/market';
 import type { LoadFields } from '@/types/loadRecord';
@@ -51,7 +52,7 @@ const carriers: Shape<CarrierFields> = {
   dotNumber: text, mcNumber: text, operatingScope: oneOf('interstate', 'intrastate', 'unknown'),
   authorityResult: oneOf(...AUTHORITY), authorityCheckedBy: text, authorityCheckedOn: textOrEmpty, authorityNote: text,
   usesFactoring: oneOf(...YES_NO_UNKNOWN), factoringCompany: text, factoringContact: text,
-  haulsHazmat: yesNo, haulsLiquor: yesNo, profile: group, documents: group,
+  haulsHazmat: yesNo, haulsLiquor: yesNo, profile: group, insurance: group, costPerMile: groupOrEmpty, costSheet: groupOrEmpty, documents: group,
   manuallyBlocked: yesNo, blockReason: text, notes: text,
 };
 
@@ -63,7 +64,7 @@ const trucks: Shape<TruckFields> = {
   maxPayloadLbs: numberOrEmpty, gvwrLbs: numberOrEmpty, palletSpaces: numberOrEmpty,
   hasLiftgate: yesNo, liftgateCapacityLbs: numberOrEmpty, hasPalletJack: yesNo, hasStrapsOrLoadBars: yesNo, hasTarpsAndChains: yesNo, securementTools: text,
   reeferTempMinF: numberOrEmpty, reeferTempMaxF: numberOrEmpty, hazmatCertified: yesNo,
-  truckType: text, trailerNote: text, equipmentList: list, restrictions: text, availability: groupOrEmpty,
+  truckType: text, trailerNote: text, equipmentList: list, gear: group, yearMake: text, trailerNumber: text, milesPerGallon: numberOrEmpty, restrictions: text, availability: groupOrEmpty,
   roadHeightIn: numberOrEmpty, roadWidthIn: numberOrEmpty, roadLengthFt: numberOrEmpty, roadGrossLbs: numberOrEmpty, axleCount: numberOrEmpty,
   baseLocation: text, maxRadiusOrLanes: text, returnHomeNote: text,
   minTargetPerTotalMile: numberOrEmpty, operatingCostPerMile: numberOrEmpty, notes: text,
@@ -72,7 +73,7 @@ const trucks: Shape<TruckFields> = {
 const drivers: Shape<DriverFields> = {
   name: text, phone: text, email: text, carrierId: ref('carriers'), assignedTruckId: ref('trucks'),
   status: oneOf('available', 'on_load', 'off_duty'), cdlClass: oneOf('A', 'B', 'C', 'none', 'unknown'), cdlState: text,
-  cdlExpiresOn: textOrEmpty, medicalCardExpiresOn: textOrEmpty, tankerEndorsement: yesNo, hazmatEndorsement: yesNo, homeBase: text, notes: text,
+  cdlExpiresOn: textOrEmpty, medicalCardExpiresOn: textOrEmpty, tankerEndorsement: yesNo, hazmatEndorsement: yesNo, homeBase: text, preferences: group, notes: text,
 };
 
 const brokers: Shape<BrokerFields> = {
@@ -90,7 +91,7 @@ const loads: Shape<LoadFields> = {
   truckId: ref('trucks'), truckLabel: text, driverId: ref('drivers'), dispatcherName: text,
   callDeskDraftId: text, call: group, checks: group, timeline: list,
   carrierApproval: groupOrEmpty, rcCheck: groupOrEmpty, driverSheet: groupOrEmpty, routeCheck: groupOrEmpty, tracking: groupOrEmpty, tasks: group, hos: groupOrEmpty,
-  routePlan: groupOrEmpty, bookingOverrides: group, closing: groupOrEmpty, plan: groupOrEmpty,
+  routePlan: groupOrEmpty, bookingOverrides: group, closing: groupOrEmpty, plan: groupOrEmpty, flow: groupOrEmpty,
 };
 
 const problems: Shape<ProblemFields> = {
@@ -132,7 +133,12 @@ const market_observations: Shape<MarketObservationFields> = {
   source: oneOf('broker_offer', 'broker_quote', 'load_board_seen', 'carrier_feedback', 'other'), note: text, recordedBy: text,
 };
 
-export const SCHEMA: Record<CollectionName, Record<string, FieldRule>> = { carriers, drivers, trucks, brokers, loads, problems, invoices, documents, calls, market_observations };
+const market_rates: Shape<MarketRateFields> = {
+  city: text, state: text, equipment: oneOf('box_truck', 'dry_van', 'reefer', 'flatbed', 'step_deck', 'power_only', 'sprinter_van', 'other'),
+  outPerMile: numberOrEmpty, inPerMile: numberOrEmpty, loads: numberOrEmpty, trucks: numberOrEmpty, seenOn: text, source: text, note: text,
+};
+
+export const SCHEMA: Record<CollectionName, Record<string, FieldRule>> = { carriers, drivers, trucks, brokers, loads, problems, invoices, documents, calls, market_observations, market_rates };
 
 /** What is searched for often. MongoDB keeps an index for each, so it stays fast with a lot of data. */
 export const INDEXES: Record<CollectionName | 'activity', Record<string, 1 | -1>[]> = {
@@ -146,6 +152,7 @@ export const INDEXES: Record<CollectionName | 'activity', Record<string, 1 | -1>
   documents: [{ ownerType: 1, ownerId: 1 }, { loadId: 1 }],
   calls: [{ kind: 1, status: 1 }, { carrierId: 1 }, { followUpAt: 1 }],
   market_observations: [{ originState: 1, destinationState: 1 }],
+  market_rates: [{ state: 1, equipment: 1 }],
   activity: [{ at: -1 }, { recordId: 1, at: -1 }],
 };
 

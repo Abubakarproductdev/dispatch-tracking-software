@@ -18,6 +18,10 @@ export type DocType =
   | 'dot_registration'
   // Driver or carrier: only when a broker or insurer really asks for it
   | 'drivers_license'
+  | 'medical_card'
+  // Truck
+  | 'registration'
+  | 'inspection'
   // Broker
   | 'carrier_packet'
   // Load

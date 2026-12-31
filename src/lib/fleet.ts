@@ -1,11 +1,10 @@
 /**
- * Trucks and drivers: typical values per truck type, warnings,
- * and the bridge to Module 1's TruckProfile (used by the Call Desk).
+ * Trucks and drivers: typical values per truck type, and warnings.
  */
 import { EQUIPMENT_LABELS } from '@/lib/defaults';
 import { daysUntil, todayLocal } from '@/lib/carrierReadiness';
-import type { EquipmentType, TruckProfile } from '@/types/load';
-import type { DriverFields, TruckFields } from '@/types/fleet';
+import type { EquipmentType } from '@/types/load';
+import type { DriverFields, DriverPreferences, TruckAvailability, TruckFields } from '@/types/fleet';
 
 export { EQUIPMENT_LABELS };
 
@@ -81,6 +80,10 @@ export function emptyTruckFields(): TruckFields {
     truckType: '',
     trailerNote: '',
     equipmentList: [],
+    gear: {},
+    yearMake: '',
+    trailerNumber: '',
+    milesPerGallon: null,
     restrictions: '',
     availability: null,
     roadHeightIn: null,
@@ -97,8 +100,17 @@ export function emptyTruckFields(): TruckFields {
   };
 }
 
+export const NO_AVAILABILITY: TruckAvailability = { location: '', loaded: 'unknown', availableAt: null, destination: '', haulLength: [], driveHoursLeft: null, dutyHoursLeft: null, cycleHoursLeft: null, note: '', updatedAt: '', updatedBy: '' };
+
+/** Older trucks only had a tick box. A tick meant yes; no tick could also mean that nobody asked, so it becomes unknown. */
+function gearFromOldAnswers(truck: TruckFields): TruckFields['gear'] {
+  const has = [...truck.equipmentList, truck.hasLiftgate && 'Liftgate', truck.hasPalletJack && 'Pallet jack'];
+  return Object.fromEntries(has.filter((g): g is string => Boolean(g)).map((g) => [g, 'yes']));
+}
+
 export function withTruckDefaults(saved: Partial<TruckFields>): TruckFields {
-  return { ...emptyTruckFields(), ...saved };
+  const truck = { ...emptyTruckFields(), ...saved };
+  return { ...truck, gear: saved.gear ?? gearFromOldAnswers(truck) };
 }
 
 /** e.g. "Unit 104 — 26ft Box / Straight Truck" */
@@ -129,75 +141,13 @@ export function getTruckWarnings(truck: TruckFields): string[] {
   return warnings;
 }
 
-/** Converts a Dispatch Desk truck into Module 1's TruckProfile for the Call Desk. */
-export function toTruckProfile(truck: TruckFields & { id: string }, carrierName: string): TruckProfile {
-  return {
-    id: truck.id,
-    carrierName,
-    // The Call Desk adds the truck type itself, so the label is just unit + size: "Unit 26 — 26ft".
-    truckLabel: `${truck.unitNumber.trim() || 'Unnamed truck'}${truck.lengthFeet ? ` — ${truck.lengthFeet}ft` : ''}`,
-    equipment: truck.equipment,
-    lengthFeet: truck.lengthFeet,
-    interiorLengthIn: truck.interiorLengthIn,
-    interiorWidthIn: truck.interiorWidthIn,
-    interiorHeightIn: truck.interiorHeightIn,
-    maxPayloadLbs: truck.maxPayloadLbs,
-    gvwrLbs: truck.gvwrLbs,
-    hasLiftgate: truck.hasLiftgate,
-    liftgateCapacityLbs: truck.liftgateCapacityLbs,
-    hasPalletJack: truck.hasPalletJack,
-    palletSpaces: truck.palletSpaces,
-    hasStrapsOrLoadBars: truck.hasStrapsOrLoadBars,
-    hasTarpsAndChains: truck.hasTarpsAndChains,
-    securementTools: truck.securementTools,
-    reeferTempMinF: truck.reeferTempMinF,
-    reeferTempMaxF: truck.reeferTempMaxF,
-    hazmatCertified: truck.hazmatCertified,
-    baseLocation: truck.baseLocation,
-    maxRadiusOrLanes: truck.maxRadiusOrLanes,
-    returnHomeNote: truck.returnHomeNote,
-    minTargetPerTotalMile: truck.minTargetPerTotalMile,
-    operatingCostPerMile: truck.operatingCostPerMile,
-  };
-}
-
-/** Converts one of Module 1's saved truck profiles into a Dispatch Desk truck (for the one-time import). */
-export function fromTruckProfile(profile: TruckProfile, carrierId: string | null): TruckFields {
-  // Module 1 labels look like "Unit 104 — 24ft Box Truck"; keep the part before the dash as the unit number.
-  const unitNumber = profile.truckLabel.split('—')[0].trim() || profile.truckLabel;
-  return {
-    ...emptyTruckFields(),
-    carrierId,
-    unitNumber,
-    equipment: profile.equipment,
-    lengthFeet: profile.lengthFeet,
-    interiorLengthIn: profile.interiorLengthIn,
-    interiorWidthIn: profile.interiorWidthIn,
-    interiorHeightIn: profile.interiorHeightIn,
-    maxPayloadLbs: profile.maxPayloadLbs,
-    gvwrLbs: profile.gvwrLbs,
-    palletSpaces: profile.palletSpaces,
-    hasLiftgate: profile.hasLiftgate,
-    liftgateCapacityLbs: profile.liftgateCapacityLbs,
-    hasPalletJack: profile.hasPalletJack,
-    hasStrapsOrLoadBars: profile.hasStrapsOrLoadBars,
-    hasTarpsAndChains: profile.hasTarpsAndChains,
-    securementTools: profile.securementTools,
-    reeferTempMinF: profile.reeferTempMinF,
-    reeferTempMaxF: profile.reeferTempMaxF,
-    hazmatCertified: profile.hazmatCertified,
-    baseLocation: profile.baseLocation,
-    maxRadiusOrLanes: profile.maxRadiusOrLanes,
-    returnHomeNote: profile.returnHomeNote,
-    minTargetPerTotalMile: profile.minTargetPerTotalMile,
-    operatingCostPerMile: profile.operatingCostPerMile,
-    notes: carrierId ? '' : `Imported from Call Desk. Carrier there: "${profile.carrierName}". Pick the carrier above.`,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Drivers
 // ---------------------------------------------------------------------------
+
+export function emptyPreferences(): DriverPreferences {
+  return { destinations: [], avoid: [], lanes: [], tripStyle: 'unknown', homeBy: null, maxDaysOut: null, minRatePerMile: null, maxEmptyMiles: null, maxTripMiles: null, touchFreight: 'unknown' };
+}
 
 export function emptyDriverFields(): DriverFields {
   return {
@@ -214,12 +164,13 @@ export function emptyDriverFields(): DriverFields {
     tankerEndorsement: false,
     hazmatEndorsement: false,
     homeBase: '',
+    preferences: emptyPreferences(),
     notes: '',
   };
 }
 
 export function withDriverDefaults(saved: Partial<DriverFields>): DriverFields {
-  return { ...emptyDriverFields(), ...saved };
+  return { ...emptyDriverFields(), ...saved, preferences: { ...emptyPreferences(), ...saved.preferences } };
 }
 
 function expiryWarning(label: string, date: string | null, today: string): string | null {

@@ -1,4 +1,5 @@
 import type { DbRecord } from '@/lib/db';
+import type { YesNoUnknown } from '@/types/carrier';
 import type { EquipmentType } from '@/types/load';
 
 export type TruckStatus = 'available' | 'on_load' | 'out_of_service';
@@ -56,6 +57,12 @@ export interface TruckFields {
   trailerNote: string;
   /** Straps, chains, tarps, load bars… as told by the carrier. */
   equipmentList: string[];
+  /** Has it on board? By name, e.g. "Pallet jack". No entry = nobody asked. */
+  gear: Record<string, YesNoUnknown>;
+  /** e.g. "2021 Freightliner Cascadia". */
+  yearMake: string;
+  trailerNumber: string;
+  milesPerGallon: number | null;
   /** Other abilities or limits (TWIC, team drivers, no NYC…). */
   restrictions: string;
   availability: TruckAvailability | null;
@@ -80,6 +87,25 @@ export interface TruckFields {
 
 export type Truck = DbRecord & TruckFields;
 
+export type TripStyle = 'unknown' | 'normal' | 'tri_haul' | 'either';
+
+/** What this driver likes. Every part may be empty. */
+export interface DriverPreferences {
+  /** States or cities, e.g. "TX", "Atlanta, GA". */
+  destinations: string[];
+  avoid: string[];
+  lanes: { from: string; to: string }[];
+  tripStyle: TripStyle;
+  /** Must be home by: the driver's own clock, "2027-01-08T18:00". */
+  homeBy: string | null;
+  maxDaysOut: number | null;
+  minRatePerMile: number | null;
+  maxEmptyMiles: number | null;
+  maxTripMiles: number | null;
+  /** Loads or unloads by hand (touch freight). */
+  touchFreight: YesNoUnknown;
+}
+
 export type DriverStatus = 'available' | 'on_load' | 'off_duty';
 export type CdlClass = 'A' | 'B' | 'C' | 'none' | 'unknown';
 
@@ -100,6 +126,7 @@ export interface DriverFields {
   hazmatEndorsement: boolean;
 
   homeBase: string;
+  preferences: DriverPreferences;
   notes: string;
 }
 

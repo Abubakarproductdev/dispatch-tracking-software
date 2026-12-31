@@ -1,4 +1,5 @@
 import type { DbRecord } from '@/lib/db';
+import type { LoadFlow } from '@/types/flow';
 import type { LoadDraft } from '@/types/load';
 import type { TripAnswer, TripRoute } from '@/types/trip';
 import type { SavedRoutePlan } from '@/types/weather';
@@ -306,6 +307,8 @@ export interface LoadFields {
   bookingOverrides: Record<string, CheckOverride>;
   closing: LoadClosing | null;
   plan: LoadPlan | null;
+  /** The eight workflow steps. null on loads from before them. */
+  flow: LoadFlow | null;
 }
 
 export type LoadRecord = DbRecord & LoadFields;

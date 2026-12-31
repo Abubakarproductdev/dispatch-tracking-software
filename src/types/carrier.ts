@@ -1,4 +1,5 @@
 import type { DbRecord } from '@/lib/db';
+import type { CostSheet } from '@/types/cost';
 
 export type YesNoUnknown = 'yes' | 'no' | 'unknown';
 
@@ -55,6 +56,24 @@ export interface CarrierProfile {
   relationship: Relationship;
 }
 
+/** From the certificate of insurance (COI). Brokers ask for these. */
+export interface CarrierInsurance {
+  agentName: string;
+  agentPhone: string;
+  autoLiability: number | null;
+  cargo: number | null;
+}
+
+/** What one mile costs this carrier, all costs together, fuel too. */
+export interface CarrierCost {
+  perMile: number;
+  source: 'calculated' | 'typed';
+  /** UTC time it was saved. */
+  savedAt: string;
+  /** Are tolls already in it? Then they must not be counted again for a load. */
+  tollsIncluded: YesNoUnknown;
+}
+
 /** Everything typed into the carrier form. */
 export interface CarrierFields {
   companyName: string;
@@ -84,6 +103,11 @@ export interface CarrierFields {
   haulsLiquor: boolean;
 
   profile: CarrierProfile;
+  insurance: CarrierInsurance;
+  /** null = not known yet. */
+  costPerMile: CarrierCost | null;
+  /** What was typed in the calculator of Step 1. */
+  costSheet: CostSheet | null;
 
   documents: Record<CarrierDocumentType, CarrierDocument>;
 
