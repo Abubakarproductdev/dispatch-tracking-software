@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Download, Eye, ExternalLink, Trash2, Upload } from 'lucide-react';
+import { Download, Eye, ExternalLink, Upload } from 'lucide-react';
+import { DeleteButton } from '@/components/ui/DeleteButton';
 import { SectionCard } from '@/components/ui/Controls';
 import { StatusPill } from '@/components/records/RecordParts';
 import { fetchRecords, saveChanges } from '@/lib/api';
@@ -102,14 +103,11 @@ export function DocumentsPanel({
   };
 
   const remove = async (d: DocumentRecord) => {
-    if (!window.confirm(`Delete “${d.fileName}” for good? It cannot be brought back.`)) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/files/${d.id}?reason=${encodeURIComponent(`Deleted by ${yourName}`)}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error(((await res.json()) as { error?: string }).error ?? 'Delete failed');
+      if (!res.ok && res.status !== 404) throw new Error(((await res.json()) as { error?: string }).error ?? 'Delete failed');
       show((docs ?? []).filter((x) => x.id !== d.id));
-    } catch (e) {
-      setError(`Not deleted: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setBusy(false);
     }
@@ -159,9 +157,7 @@ export function DocumentsPanel({
                 <a href={`/api/files/${d.id}?download=1`} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">
                   <Download className="h-3.5 w-3.5" aria-hidden /> Download
                 </a>
-                <button type="button" disabled={busy} onClick={() => void remove(d)} aria-label={`Delete ${d.fileName}`} className="text-slate-400 hover:text-red-600">
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                </button>
+                <DeleteButton icon what={d.fileName} also="The file is deleted." onDelete={() => remove(d)} />
                 {preview === d.id && (
                   <div className="w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
                     {d.mimeType === 'application/pdf' ? (

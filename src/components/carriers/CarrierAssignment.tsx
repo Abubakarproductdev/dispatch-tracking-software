@@ -4,23 +4,20 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CircleCheck, CircleDashed, DollarSign, FileText, Plus, Building2, Truck as TruckIcon, UserRound, type LucideIcon } from 'lucide-react';
 import { DocumentsPanel } from '@/components/documents/DocumentsPanel';
 import { Choice, cardClass, fieldClass, outlineClass, primaryClass } from '@/components/ui/fields';
-import { RemoveButton, removeFiles } from '@/components/ui/RemoveButton';
 import { useYourName } from '@/components/ui/useYourName';
+import { DeleteCarrier, DeleteDriver, DeleteTruck, carrierName as nameOf, driverName, truckName } from '@/components/workspace/Deletes';
 import { useWorkspace } from '@/components/workspace/Workspace';
 import { fetchRecords } from '@/lib/api';
 import { emptyCarrierFields } from '@/lib/carrierReadiness';
-import { carrierSummary, neededPapers, paperState, truckText, type PartId } from '@/lib/carrierSummary';
+import { carrierSummary, neededPapers, paperState, type PartId } from '@/lib/carrierSummary';
 import { DOC_TYPE_LABELS } from '@/lib/documents';
 import { EQUIPMENT_LABELS, EQUIPMENT_ORDER, emptyDriverFields, emptyPreferences, emptyTruckFields } from '@/lib/fleet';
 import type { Carrier } from '@/types/carrier';
 import type { DocOwnerType, DocumentRecord } from '@/types/document';
-import type { Driver, Truck } from '@/types/fleet';
+import type { Truck } from '@/types/fleet';
 import { CompanyForm, CostForm, DriverForm, TruckForm } from './forms';
 
 const ICONS: Record<PartId, LucideIcon> = { company: Building2, truck: TruckIcon, driver: UserRound, documents: FileText, cost: DollarSign };
-const nameOf = (c: Carrier) => c.companyName.trim() || 'Carrier without a name';
-const truckName = (t: Truck) => [t.unitNumber.trim(), truckText(t)].filter(Boolean).join(', ');
-const driverName = (d: Driver) => d.name.trim() || 'Driver without a name';
 
 function AddCarrier({ onAdded }: { onAdded: (id: string) => void }) {
   const w = useWorkspace();
@@ -95,26 +92,11 @@ export function CarrierAssignment() {
       setProblem(e instanceof Error ? e.message : 'Try again.');
     }
   };
-  const removeOne = async (list: 'trucks' | 'drivers', id: string) => {
-    await removeFiles(filesOf([id]));
-    drop([id]);
-    await w.remove(list, id, 'Removed in Carrier Assignment');
-  };
-  const removeCarrier = async () => {
-    const ids = [c!.id, ...trucks.map((t) => t.id), ...drivers.map((d) => d.id)];
-    await removeFiles(filesOf(ids));
-    drop(ids);
-    for (const d of drivers) await w.remove('drivers', d.id, 'Removed with its carrier');
-    for (const t of trucks) await w.remove('trucks', t.id, 'Removed with its carrier');
-    await w.remove('carriers', c!.id, 'Removed in Carrier Assignment');
-  };
-
   const owners: { key: string; type: DocOwnerType; id: string; label: string }[] = c
     ? [{ key: c.id, type: 'carrier', id: c.id, label: 'Carrier' }, ...trucks.map((t) => ({ key: t.id, type: 'truck' as const, id: t.id, label: trucks.length > 1 ? truckName(t) : 'Truck' })), ...drivers.map((d) => ({ key: d.id, type: 'driver' as const, id: d.id, label: drivers.length > 1 ? driverName(d) : 'Driver' }))]
     : [];
   const owner = owners.find((o) => o.key === fileOwner) ?? owners[0];
   const earlier = c ? [c.profile.preferredLanes && `Lanes: ${c.profile.preferredLanes}`, c.profile.statesServed && `States: ${c.profile.statesServed}`, c.profile.avoid && `Avoid: ${c.profile.avoid}`, ...trucks.map((t) => t.maxRadiusOrLanes), ...trucks.map((t) => t.returnHomeNote)].filter((x): x is string => Boolean(x?.trim())) : [];
-  const filesText = (n: number) => (n === 0 ? '' : `, ${n} file${n === 1 ? '' : 's'}`);
   const addTruckRow = (
     <div className={cardClass}>
       <p className="mb-2 text-sm font-medium">{trucks.length ? 'Add another truck. What type?' : 'What type of truck?'}</p>
@@ -141,9 +123,9 @@ export function CarrierAssignment() {
             const known = parts.filter((p) => p.missing.length === 0).length;
             const chosen = x.id === c?.id;
             return (
-              <li key={x.id}>
+              <li key={x.id} className="relative">
                 <button type="button" aria-pressed={chosen} onClick={() => w.choose({ carrierId: x.id })} className={`h-full w-full rounded-xl border-2 bg-white p-4 text-left dark:bg-slate-900 ${chosen ? 'border-blue-600' : 'border-slate-200 hover:border-slate-400 dark:border-slate-800'}`}>
-                  <span className="flex items-start justify-between gap-2">
+                  <span className="flex items-start justify-between gap-2 pr-10">
                     <span className="min-w-0 font-bold">{nameOf(x)}</span>
                     {chosen && <span className="shrink-0 rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">Active</span>}
                   </span>
@@ -152,6 +134,7 @@ export function CarrierAssignment() {
                     {parts.map((p) => <span key={p.id} className={`h-1.5 flex-1 rounded-full ${p.missing.length === 0 ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'}`} />)}
                   </span>
                 </button>
+                <span className="absolute top-1.5 right-1.5"><DeleteCarrier icon carrier={x} onDeleted={drop} /></span>
               </li>
             );
           })}
@@ -163,7 +146,7 @@ export function CarrierAssignment() {
         <section className="mt-6" aria-label={nameOf(c)}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">{nameOf(c)}</h2>
-            <RemoveButton key={c.id} what={nameOf(c)} also={`Its details${trucks.length ? `, ${trucks.length} truck${trucks.length === 1 ? '' : 's'}` : ''}${drivers.length ? `, ${drivers.length} driver${drivers.length === 1 ? '' : 's'}` : ''}${filesText(filesOf([c.id, ...trucks.map((t) => t.id), ...drivers.map((d) => d.id)]).length)} will be removed. Loads stay.`} onRemove={removeCarrier} />
+            <DeleteCarrier carrier={c} onDeleted={drop} />
           </div>
 
           <div role="tablist" aria-label="Carrier details" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
@@ -190,9 +173,9 @@ export function CarrierAssignment() {
             {part === 'truck' && (
               <>
                 {trucks.length > 1 && <Choice label="Which truck?" value={truck?.id ?? null} options={trucks.map((t) => ({ value: t.id, label: truckName(t) }))} onChange={(truckId) => w.choose({ truckId })} />}
+                {truck && <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-bold">{truckName(truck)}</h3><DeleteTruck truck={truck} onDeleted={drop} /></div>}
                 {truck && <TruckForm key={truck.id} truck={truck} />}
                 {addTruckRow}
-                {truck && <div className="flex justify-end"><RemoveButton key={truck.id} what={`truck ${truckName(truck)}`} also={`The truck${filesText(filesOf([truck.id]).length)} will be removed.`} onRemove={() => removeOne('trucks', truck.id)} /></div>}
               </>
             )}
 
@@ -200,10 +183,10 @@ export function CarrierAssignment() {
               <>
                 {drivers.length > 1 && <Choice label="Which driver?" value={driver?.id ?? null} options={drivers.map((d) => ({ value: d.id, label: driverName(d) }))} onChange={(driverId) => w.choose({ driverId })} />}
                 {earlier.length > 0 && <p className="rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-800"><strong>Said on earlier calls:</strong> {earlier.join(' · ')}</p>}
+                {driver && <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-bold">{driverName(driver)}</h3><DeleteDriver driver={driver} onDeleted={drop} /></div>}
                 {driver ? <DriverForm key={driver.id} driver={driver} /> : <p className={cardClass}>No driver yet. If the owner drives, add the owner here.</p>}
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <button type="button" onClick={() => void addDriver()} className={drivers.length ? outlineClass : primaryClass}><Plus className="h-4 w-4" aria-hidden /> {drivers.length ? 'Add another driver' : 'Add driver'}</button>
-                  {driver && <RemoveButton key={driver.id} what={driverName(driver)} also={`The driver${filesText(filesOf([driver.id]).length)} will be removed.`} onRemove={() => removeOne('drivers', driver.id)} />}
                 </div>
               </>
             )}

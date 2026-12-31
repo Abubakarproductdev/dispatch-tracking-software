@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { LocateFixed, Trash2 } from 'lucide-react';
+import { LocateFixed } from 'lucide-react';
+import { DeleteButton } from '@/components/ui/DeleteButton';
 import { NumberInput } from '@/components/carriers/parts';
 import { Field, cardClass, fieldClass, outlineClass, primaryClass } from '@/components/ui/fields';
 import { useNow } from '@/components/ui/useNow';
@@ -166,7 +167,7 @@ export function MarketStep() {
               {[...w.market_rates].sort((a, b) => b.seenOn.localeCompare(a.seenOn)).map((r) => (
                 <li key={r.id} className="flex items-center gap-3 py-1">
                   <span className="min-w-0 flex-1"><strong>{placeText(r)}</strong>, {EQUIPMENT_LABELS[r.equipment]}: out {r.outPerMile === null ? 'unknown' : money(r.outPerMile)}, in {r.inPerMile === null ? 'unknown' : money(r.inPerMile)}, {r.loads ?? '?'} loads, {r.trucks ?? '?'} trucks. {sourceText(r)}</span>
-                  <button type="button" onClick={() => void w.remove('market_rates', r.id, 'Removed by the dispatcher').catch((e: unknown) => setProblem(`Not removed: ${e instanceof Error ? e.message : 'try again.'}`))} aria-label={`Remove the numbers of ${placeText(r)} from ${r.seenOn}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-red-600"><Trash2 className="h-4 w-4" aria-hidden /></button>
+                  <DeleteButton icon what={`the numbers of ${placeText(r)} from ${r.seenOn}`} also="The filters stop using them." onDelete={() => w.remove('market_rates', r.id, 'Deleted by the dispatcher')} />
                 </li>
               ))}
             </ul>

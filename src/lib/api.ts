@@ -14,9 +14,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(
-      (data as { error?: string }).error ?? `The server answered with an error (${response.status}). Try again.`
-    );
+    const message = (data as { error?: string }).error ?? `The server answered with an error (${response.status}). Try again.`;
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return data as T;
 }
@@ -58,7 +57,12 @@ export async function saveChanges<T extends DbRecord = DbRecord>(
 
 export async function removeRecord(collection: CollectionName, id: string, reason?: string): Promise<void> {
   const query = reason ? `?reason=${encodeURIComponent(reason)}` : '';
-  await request(`/api/records/${collection}/${encodeURIComponent(id)}${query}`, { method: 'DELETE' });
+  try {
+    await request(`/api/records/${collection}/${encodeURIComponent(id)}${query}`, { method: 'DELETE' });
+  } catch (e) {
+    // Already gone, for example deleted in another window.
+    if ((e as { status?: number }).status !== 404) throw e;
+  }
 }
 
 export async function fetchActivity(filter: { collection?: CollectionName; recordId?: string; limit?: number } = {}) {

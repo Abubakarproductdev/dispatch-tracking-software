@@ -3,6 +3,7 @@
 import { TriStateToggle } from '@/components/ui/Controls';
 import { Choice, Field, fieldClass } from '@/components/ui/fields';
 import { useYourName } from '@/components/ui/useYourName';
+import { DeleteCost } from '@/components/workspace/Deletes';
 import { useWorkspace } from '@/components/workspace/Workspace';
 import { todayLocal } from '@/lib/carrierReadiness';
 import { EQUIPMENT_LABELS, EQUIPMENT_ORDER, NO_AVAILABILITY } from '@/lib/fleet';
@@ -157,6 +158,7 @@ export function CostForm({ carrier: c }: { carrier: Carrier }) {
       </div>
       {cost && <Choice label="Are tolls already in this number?" value={cost.tollsIncluded} options={YES_NO_UNKNOWN} onChange={(tollsIncluded) => w.edit('carriers', c.id, (now) => ({ costPerMile: now.costPerMile && { ...now.costPerMile, tollsIncluded } }))} />}
       {cost && <p className="text-sm text-slate-600 dark:text-slate-300">{cost.source === 'typed' ? 'Typed by you' : 'Worked out in Step 1'} on {new Date(cost.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.</p>}
+      <div><DeleteCost carrier={c} /></div>
     </Group>
   );
 }

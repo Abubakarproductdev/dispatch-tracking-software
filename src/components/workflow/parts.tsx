@@ -6,15 +6,13 @@ import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, Check, CircleAlert, CircleCheck, CircleHelp, CircleX, Copy, Plus, type LucideIcon } from 'lucide-react';
 import { cardClass, outlineClass, primaryClass } from '@/components/ui/fields';
-import { RemoveButton, removeFiles } from '@/components/ui/RemoveButton';
 import { useYourName } from '@/components/ui/useYourName';
+import { DeleteLoad } from '@/components/workspace/Deletes';
 import { useWorkspace } from '@/components/workspace/Workspace';
-import { fetchRecords } from '@/lib/api';
 import type { Verdict } from '@/lib/filters';
 import { moveTo, tick, type LoadEdit } from '@/lib/loadEdit';
 import { emptyLoad, loadName, SIMPLE_STAGES } from '@/lib/loads';
 import { WORKFLOW_STEPS } from '@/lib/navigation';
-import type { DocumentRecord } from '@/types/document';
 import type { LoadRecord } from '@/types/loadRecord';
 
 export const linkClass = 'font-semibold text-blue-700 underline dark:text-blue-300';
@@ -78,26 +76,33 @@ export function NewLoadButton({ quiet = false }: { quiet?: boolean }) {
 
 const stageText = (l: LoadRecord) => SIMPLE_STAGES.find((s) => s.id === l.stage)?.label ?? l.stage.replace(/_/g, ' ');
 
+/** Every saved load, newest first: open it or delete it. */
+export function LoadList() {
+  const w = useWorkspace();
+  const newest = [...w.loads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {newest.map((l) => (
+        <li key={l.id} className={`flex items-center rounded-lg border pr-1 ${l.id === w.load?.id ? 'border-blue-600' : 'border-slate-300 dark:border-slate-700'}`}>
+          <button type="button" aria-pressed={l.id === w.load?.id} onClick={() => w.choose({ loadId: l.id })} className="min-h-[44px] min-w-0 flex-1 rounded-lg px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800">
+            <span className="block font-semibold break-words">{loadName(l)}</span>
+            <span className={quietClass}>{[l.brokerName, stageText(l)].filter(Boolean).join(', ')}</span>
+          </button>
+          <DeleteLoad icon load={l} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PickLoad() {
   const w = useWorkspace();
-  const newest = [...w.loads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8);
   return (
     <section className={cardClass}>
       <h2 className="font-bold">Which load?</h2>
-      <p className={`mb-3 ${quietClass}`}>{newest.length ? 'Pick one, or start a new one. Everything can stay empty.' : 'Start your first one. Everything can stay empty.'}</p>
+      <p className={`mb-3 ${quietClass}`}>{w.loads.length ? 'Pick one, or start a new one. Everything can stay empty.' : 'Start your first one. Everything can stay empty.'}</p>
       <NewLoadButton />
-      {newest.length > 0 && (
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-          {newest.map((l) => (
-            <li key={l.id}>
-              <button type="button" onClick={() => w.choose({ loadId: l.id })} className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-left hover:border-blue-600 dark:border-slate-700">
-                <span className="block font-semibold">{loadName(l)}</span>
-                <span className={quietClass}>{[l.brokerName, stageText(l)].filter(Boolean).join(', ')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {w.loads.length > 0 && <div className="mt-4"><LoadList /></div>}
     </section>
   );
 }
@@ -114,21 +119,6 @@ function OwnerNote() {
       <button type="button" onClick={() => w.edit('loads', load.id, ownerOf(w))} className={outlineClass}>Use {carrier.companyName || 'the active carrier'} for it</button>
       {saved && <button type="button" onClick={() => w.choose({ carrierId: saved.id, truckId: load.truckId, driverId: load.driverId })} className={outlineClass}>Go back to {saved.companyName || 'the saved carrier'}</button>}
     </div>
-  );
-}
-
-export function RemoveLoad({ load }: { load: LoadRecord }) {
-  const w = useWorkspace();
-  return (
-    <RemoveButton
-      key={load.id}
-      what={`load ${loadName(load)}`}
-      also="The load and its files will be removed."
-      onRemove={async () => {
-        await removeFiles((await fetchRecords<DocumentRecord>('documents')).filter((d) => d.ownerType === 'load' && d.ownerId === load.id));
-        await w.remove('loads', load.id, 'Removed in the workflow');
-      }}
-    />
   );
 }
 

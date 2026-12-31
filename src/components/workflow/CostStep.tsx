@@ -5,6 +5,7 @@ import { CostForm } from '@/components/carriers/forms';
 import { NumberInput } from '@/components/carriers/parts';
 import { Choice, Tile, cardClass, fieldClass, primaryClass } from '@/components/ui/fields';
 import { useWorkspace } from '@/components/workspace/Workspace';
+import { DeleteCost } from '@/components/workspace/Deletes';
 import { COST_LINES, US_AVERAGE, costPerMile, emptyCostSheet, type CostLine } from '@/lib/costPerMile';
 import type { CostPer, CostSheet } from '@/types/cost';
 import { Card, CarrierLink, NextStep, StepPage, linkClass, quietClass } from './parts';
@@ -105,6 +106,7 @@ export function CostStep() {
                   {same ? 'Saved' : r.perMile === null ? 'Nothing to save yet' : `Save ${money(r.perMile)} for ${c.companyName || 'this carrier'}`}
                 </button>
               ) : <p className="mt-4 text-sm"><CarrierLink>Pick a carrier</CarrierLink> to save it.</p>}
+              {c && <div className="mt-3"><DeleteCost carrier={c} /></div>}
               <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">Way of counting: monthly costs ÷ all miles + costs of each mile. US numbers: <a href={US_AVERAGE.href} target="_blank" rel="noreferrer" className="underline">{US_AVERAGE.source}</a>. Only to compare.</p>
             </section>
           </div>

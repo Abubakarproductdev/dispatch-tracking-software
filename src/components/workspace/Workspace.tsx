@@ -69,6 +69,7 @@ const withDefaults = (list: ListName, r: unknown): unknown => {
   if (list === 'trucks') return { ...(r as Truck), ...withTruckDefaults(r as Truck) };
   if (list === 'drivers') return { ...(r as Driver), ...withDriverDefaults(r as Driver) };
   if (list === 'loads') return withLoadDefaults(r as LoadRecord);
+  if (list === 'market_rates') return { city: '', state: '', outPerMile: null, inPerMile: null, loads: null, trucks: null, seenOn: '', source: '', note: '', ...(r as Partial<MarketRate>) };
   return r;
 };
 const applied = (data: Data, job: Job): Data => ({ ...data, [job.list]: (data[job.list] as { id: string }[]).map((r) => (r.id === job.id ? { ...r, ...job.change } : r)) });
@@ -99,7 +100,7 @@ const parse = (raw: string): ActiveIds => {
 async function readAll(): Promise<Data> {
   const [carriers, trucks, drivers, loads, market_rates] = await Promise.all([fetchRecords<Carrier>('carriers'), fetchRecords<Truck>('trucks'), fetchRecords<Driver>('drivers'), fetchRecords<LoadRecord>('loads'), fetchRecords<MarketRate>('market_rates')]);
   const full = <T,>(list: ListName, records: T[]) => records.map((r) => withDefaults(list, r) as T);
-  return { carriers: full('carriers', carriers), trucks: full('trucks', trucks), drivers: full('drivers', drivers), loads: full('loads', loads), market_rates };
+  return { carriers: full('carriers', carriers), trucks: full('trucks', trucks), drivers: full('drivers', drivers), loads: full('loads', loads), market_rates: full('market_rates', market_rates) };
 }
 
 const Context = createContext<Workspace | null>(null);
@@ -139,6 +140,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           try {
             await saveChanges(job.list, job.id, job.change);
           } catch (e) {
+            // Deleted in the meantime: there is nothing left to save.
+            if (!(newest.current?.[job.list] as { id: string }[] | undefined)?.some((r) => r.id === job.id)) continue;
             why = text(e);
             // Keep it, and let anything typed meanwhile win.
             jobs.current.set(key, { ...job, change: { ...job.change, ...jobs.current.get(key)?.change } });
@@ -214,6 +217,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         jobs.current.delete(`${list}/${id}`);
         await removeRecord(list, id, why);
         setData((d) => d && { ...d, [list]: (d[list] as { id: string }[]).filter((r) => r.id !== id) });
+        // Something typed while it was being deleted.
+        jobs.current.delete(`${list}/${id}`);
+        if (jobs.current.size === 0 && !running.current) setSaving({ is: 'saved' });
       },
       saving,
       retrySaving: () => void saveNow(),
