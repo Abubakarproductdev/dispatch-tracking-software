@@ -146,6 +146,8 @@ export interface RawRoute {
   hills: RouteHills | null;
   /** US states on the way, in order. */
   states: string[];
+  /** Miles in each of them. */
+  stateMiles: Record<string, number>;
 }
 
 interface RouteOptions {
@@ -254,6 +256,7 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
     let roadHeights: number[] | null = [];
     const roadsAt: { from: number; where: string }[] = [];
     const states: string[] = [];
+    const stateMeters: Record<string, number> = {};
     const minutes: number[] = [];
     const limits = new Set<string>();
     const incidents: RoadIncident[] = [];
@@ -286,7 +289,10 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
         if (scale) for (let p = span.offset; p <= end && p < line.length; p++) times[p] = at + (end > span.offset ? (length * (p - span.offset)) / (end - span.offset) : 0);
         const where = roadOf(span);
         roadsAt.push({ from: first + span.offset, where });
-        if (span.stateCode && (span.countryCode ?? 'USA') === 'USA' && !states.includes(span.stateCode)) states.push(span.stateCode);
+        if (span.stateCode && (span.countryCode ?? 'USA') === 'USA') {
+          if (!states.includes(span.stateCode)) states.push(span.stateCode);
+          stateMeters[span.stateCode] = (stateMeters[span.stateCode] ?? 0) + (span.length ?? 0);
+        }
         if (span.dynamicSpeedInfo && end > span.offset) {
           const { trafficSpeed, baseSpeed } = span.dynamicSpeedInfo;
           const part = baseSpeed > 0 ? trafficSpeed / baseSpeed : 1;
@@ -352,7 +358,7 @@ export function readRoutes(body: HereRoutes, withTolls = true): RawRoute[] {
       tollLow: low === null ? null : round(low, 2),
       tollHigh: high === null ? null : round(high, 2),
       limits: [...limits],
-      incidents, speeds, states,
+      incidents, speeds, states, stateMiles: Object.fromEntries(Object.entries(stateMeters).map(([k, m]) => [k, Math.round(m / METERS_PER_MILE)])),
       hills: readHills(points, roadHeights, miles, (i) => roadsAt.findLast((r) => r.from <= i)?.where ?? ''),
     };
   });

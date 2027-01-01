@@ -1,3 +1,4 @@
+import type { AiPart } from '@/types/ai';
 import type { Carrier } from '@/types/carrier';
 import type { Driver, Truck } from '@/types/fleet';
 import type { MarketRate } from '@/types/flow';
@@ -27,8 +28,9 @@ export interface FilterResult {
   suggestions: string[];
   /** What to fill in for a better answer. */
   missing: string[];
-  /** Who answered. Later an AI can answer in the same shape. */
+  /** ai = the AI looked at it too. Its words are in `ai`. */
   by: 'rules' | 'ai';
+  ai?: AiPart;
 }
 
 export interface FilterInput {
@@ -43,13 +45,12 @@ export interface FilterInput {
 }
 
 /**
- * One filter. Now each one is a set of clear rules. An AI filter only needs the same id and the same
- * answer shape (it may be async), and it can be put in the list in index.ts.
+ * One filter: a set of clear rules. The AI answers all three at once, on top of them (see ai.ts).
  */
 export interface LoadFilter {
   id: FilterId;
   name: string;
-  run: (input: FilterInput) => FilterResult | Promise<FilterResult>;
+  run: (input: FilterInput) => FilterResult;
 }
 
 const ORDER: Verdict[] = ['fail', 'caution', 'unknown', 'pass'];

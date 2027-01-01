@@ -1,7 +1,8 @@
-/** Filter 3: what happens after the delivery? Only from rates the dispatcher typed and the app's own past loads. */
+/** Filter 3: what happens after the delivery? From typed rates, the app's own past loads, and what the state is usually like. */
 import { cityOf, lastDelivery, placesChanged, stopAddress, towns } from '@/lib/loads';
 import { historyFromLoad, rateStats, sameState, type RateStats } from '@/lib/market';
 import { compareMove, demand, direction, isOld, rateFor, rateName, sourceText, type Demand, type Direction } from '@/lib/marketRates';
+import { usualMarket } from '@/lib/knowledge';
 import { codeOf, nearbyHubs, type Hub } from '@/lib/places';
 import type { MarketRate } from '@/types/flow';
 import { judge, type Check, type FilterInput, type FilterResult, type LoadFilter } from './types';
@@ -73,12 +74,16 @@ export function runMarket(input: FilterInput): FilterResult {
     if (m.place) missing.push(`the average rate out of ${m.place}`);
   }
 
-  checks.push({ id: 'way', question: 'Headhaul or backhaul market?', verdict: m.direction === null ? 'unknown' : m.direction === 'backhaul' ? 'caution' : 'pass', answer: m.direction === null ? 'Unknown' : WAY[m.direction], why: m.direction === null ? 'Type the average rate out and the average rate in.' : `Out ${money(m.rate!.outPerMile!)}, in ${money(m.rate!.inPerMile!)}. ${src}` });
+  // Without a typed rate: what the state is usually like, from federal freight data.
+  const usual = m.direction === null && m.demand === null ? usualMarket(lastDelivery(input.load)?.state ?? '') : null;
+  if (usual) checks.push({ id: 'way', question: 'Headhaul or backhaul market?', verdict: usual.level === 'hard' ? 'caution' : 'pass', answer: usual.why, why: 'What is usual, not today’s market. Truck tons of 2023, FHWA. Type the rates out and in for today’s answer.' });
+  else checks.push({ id: 'way', question: 'Headhaul or backhaul market?', verdict: m.direction === null ? 'unknown' : m.direction === 'backhaul' ? 'caution' : 'pass', answer: m.direction === null ? 'Unknown' : WAY[m.direction], why: m.direction === null ? 'Type the average rate out and the average rate in.' : `Out ${money(m.rate!.outPerMile!)}, in ${money(m.rate!.inPerMile!)}. ${src}` });
   checks.push({ id: 'balance', question: 'Supply and demand?', verdict: m.demand === null ? 'unknown' : m.demand.level === 'weak' ? 'caution' : 'pass', answer: m.demand === null ? 'Unknown' : `${NEED[m.demand.level]}: ${m.demand.perTruck} loads for each truck`, why: m.demand === null ? 'Type how many loads and trucks the load board shows there.' : `Rule of thumb: over 3 is strong for you, under 1.5 is weak. ${src}` });
   if (m.direction === null && m.demand === null && m.place) missing.push('loads and trucks there, or the rate in');
 
   const better = m.nearby.filter((h) => h.rate?.outPerMile && out !== null && compareMove(out, h.rate.outPerMile, h.miles * 1.2, 500, cost).worth === 'yes');
-  checks.push({ id: 'triangle', question: 'Do you need a tri-haul to get out?', verdict: m.triangulate === null ? 'unknown' : m.triangulate ? 'caution' : 'pass', answer: m.triangulate === null ? 'Unknown' : m.triangulate ? `Likely yes. ${better.length ? `Go through ${better[0].city}, ${better[0].state}, ${better[0].miles} miles away` : 'Take a short load to a stronger market first'}` : 'No, there should be good loads straight out' });
+  checks.push({ id: 'triangle', question: 'Do you need a tri-haul to get out?', verdict: m.triangulate === null ? 'unknown' : m.triangulate ? 'caution' : 'pass', answer: m.triangulate === null ? (usual?.level === 'hard' ? 'Maybe. It is usually hard to get a good load out of there' : 'Unknown') : m.triangulate ? `Likely yes. ${better.length ? `Go through ${better[0].city}, ${better[0].state}, ${better[0].miles} miles away` : 'Take a short load to a stronger market first'}` : 'No, there should be good loads straight out' });
+  if (usual?.level === 'hard') suggestions.push(`Find the load out of ${m.place} before you book this one, or ask for more money now.`);
   if (m.triangulate) {
     suggestions.push(better.length ? `Plan the next load from ${better[0].city}, ${better[0].state} (${money(better[0].rate!.outPerMile!)} a mile, ${sourceText(better[0].rate!)}).` : m.nearby.length ? `Look up rates for ${m.nearby.slice(0, 2).map((h) => `${h.city}, ${h.state}`).join(' and ')} in Step 2.` : 'Find the next load before you book this one.');
   }

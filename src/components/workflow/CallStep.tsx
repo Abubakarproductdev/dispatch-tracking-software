@@ -11,7 +11,8 @@ import { cityOf, firstPickup, stopTime } from '@/lib/loads';
 import { matchTruck, matchVerdict, type MatchItem } from '@/lib/matchTruck';
 import type { YesNoUnknown } from '@/types/load';
 import type { LoadRecord } from '@/types/loadRecord';
-import { AnswerLine, inputOf, useAnswer } from './Answer';
+import { AnswerLine, useAnswer } from './Answer';
+import { inputOf } from './input';
 import { Stops, TruckTypeSelect, useFillBroker } from './LoadForm';
 import { Card, CopyButton, Facts, NextStep, Progress, StepPage, quietClass, useLoad } from './parts';
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { AnswerCard, Filters, RouteCard, useAnswer } from './Answer';
+import { AreaCard } from './Ai';
 import { cardClass } from '@/components/ui/fields';
 import { DeleteLoad } from '@/components/workspace/Deletes';
 import { LoadForm } from './LoadForm';
@@ -24,6 +25,7 @@ export function FindStep() {
           <div className="order-1 flex flex-col gap-4 lg:order-2">
             {answer && <AnswerCard answer={answer} />}
             <RouteCard key={load.id} />
+            {answer && <AreaCard key={`${load.id}-area`} input={answer.input} />}
             {answer && <Filters answer={answer} />}
           </div>
         </div>

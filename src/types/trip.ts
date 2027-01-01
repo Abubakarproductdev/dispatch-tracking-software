@@ -79,6 +79,8 @@ export interface TripRoute {
   hills?: RouteHills | null;
   /** US states on the way, in order. */
   states?: string[];
+  /** Miles in each state, for truck mile taxes. Missing on older routes. */
+  stateMiles?: Record<string, number>;
   /** What this route is best at, e.g. "Fastest". */
   tags: string[];
   /** Running cost of the miles, plus tolls. */

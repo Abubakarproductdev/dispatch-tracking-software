@@ -2,6 +2,7 @@
  * Browser-side helpers for talking to the Dispatch Desk API.
  * Pages use these instead of calling fetch() directly.
  */
+import type { AiAnswer, AiAsk } from '@/types/ai';
 import type { LiveRequest, LiveResponse } from '@/types/live';
 import type { TripPlace, TripRequest, TripResponse, TruckKind } from '@/types/trip';
 import type { RouteWeatherResponse, UsageView, WaypointInput } from '@/types/weather';
@@ -84,6 +85,8 @@ export const fetchWeatherStatus = () => request<{ usage: UsageView[] }>('/api/we
 export const fetchTripStatus = () => request<{ connected: boolean }>('/api/trip');
 /** Times, all ways, tolls, traffic and ice for a load. Takes some seconds. */
 export const planTripOnMap = (input: TripRequest) => request<TripResponse>('/api/trip', post(input));
+/** One question to the AI about all three filters. The key and the model are only known to the server. */
+export const askAi = (ask: AiAsk) => request<{ answer: AiAnswer }>('/api/ai', post(ask)).then((r) => r.answer);
 /** Where is this place? null = the map does not know it. */
 export const findPlace = (text: string) => request<{ place: TripPlace | null }>(`/api/place?q=${encodeURIComponent(text)}`).then((r) => r.place);
 /** Truck miles and driving minutes between two places. */

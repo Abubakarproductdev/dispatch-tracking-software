@@ -21,13 +21,18 @@ export function useRoute({ load, truck, carrier, driver, change }: Pick<LoadTool
   const [problem, setProblem] = useState('');
   const [note, setNote] = useState('');
 
-  const work = async () => {
-    if (!load) return;
+  /** Gives back what it saved on the load, or null when the route could not be worked out. */
+  const work = async (): Promise<LoadEdit | null> => {
+    if (!load) return null;
     setProblem('');
     setNote('');
     const bare = load.call.stops.find((s) => !cityOf(s) && !s.zip.trim());
-    if (bare || !firstPickup(load) || !lastDelivery(load)) return setProblem(`Type the ${bare?.type ?? 'pickup and delivery'} city first.`);
+    if (bare || !firstPickup(load) || !lastDelivery(load)) {
+      setProblem(`Type the ${bare?.type ?? 'pickup and delivery'} city first.`);
+      return null;
+    }
     setWorking(true);
+    let saved: LoadEdit | null = null;
     try {
       // 1. Find every stop on the map, for its time zone and its place.
       const places: LoadFlow['places'] = {};
@@ -75,10 +80,12 @@ export function useRoute({ load, truck, carrier, driver, change }: Pick<LoadTool
         };
       };
       change(save);
+      saved = save;
     } catch (e) {
       setProblem(message(e));
     }
     setWorking(false);
+    return saved;
   };
   return { work, working, problem, note };
 }

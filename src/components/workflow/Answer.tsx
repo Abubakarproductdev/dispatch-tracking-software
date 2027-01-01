@@ -7,38 +7,46 @@ import { ArrowRight, Route as RouteIcon } from 'lucide-react';
 import { CostForm, DriverForm } from '@/components/carriers/forms';
 import { cardClass, outlineClass, primaryClass } from '@/components/ui/fields';
 import { useNow } from '@/components/ui/useNow';
-import { FILTERS, checkLoad, type FilterInput, type FilterResult, type LoadAnswer, type Verdict } from '@/lib/filters';
+import { FILTERS, checkLoad, runRules, type FilterInput, type FilterResult, type LoadAnswer, type Verdict } from '@/lib/filters';
+import type { AiAnswer } from '@/types/ai';
 import { profitOf } from '@/lib/filters/profit';
 import { hasPreferences } from '@/lib/carrierSummary';
 import { emptyDriverFields } from '@/lib/fleet';
 import { cityOf, lastDelivery, milesOf, routeOf } from '@/lib/loads';
 import { spell } from '@/lib/routing/trip';
-import { Card, VERDICTS, VerdictPill, linkClass, quietClass, useLoad, type LoadTools } from './parts';
+import { AiButton, AiNote, freshAi } from './Ai';
+import { inputOf } from './input';
+import { Card, VERDICTS, VerdictPill, linkClass, quietClass, useLoad } from './parts';
 import { RateForm, RateServices } from './RateForm';
 import { useRoute } from './useRoute';
 
 const money = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 
-export function inputOf(w: Pick<LoadTools, 'load' | 'carrier' | 'truck' | 'driver' | 'market_rates' | 'loads'>, now: number): FilterInput {
-  return { load: w.load!, carrier: w.carrier, truck: w.truck, driver: w.driver, rates: w.market_rates, loads: w.loads, now };
-}
-export function useAnswer(): LoadAnswer | null {
+export interface FullAnswer extends LoadAnswer { input: FilterInput; ai: AiAnswer | null }
+/** The rules, with the AI on top when it was asked about exactly these numbers. */
+export function useAnswer(): FullAnswer | null {
   const w = useLoad();
   const now = useNow();
-  return w.load && now ? checkLoad(inputOf(w, now)) : null;
+  if (!w.load || !now) return null;
+  const input = inputOf(w, now);
+  const ai = w.load.flow?.ai ? freshAi(input, runRules(input)) : null;
+  return { ...checkLoad(input, ai), input, ai };
 }
 
 const TONE: Record<LoadAnswer['overall'], Verdict> = { good: 'pass', maybe: 'caution', not_good: 'fail' };
 
-export function AnswerCard({ answer }: { answer: LoadAnswer }) {
-  const { go } = useLoad();
+export function AnswerCard({ answer }: { answer: FullAnswer }) {
+  const w = useLoad();
+  const { go } = w;
   const v = VERDICTS[answer.tooLittle ? 'unknown' : TONE[answer.overall]];
   return (
     <section className={`rounded-xl p-5 ${v.box}`} aria-label="Answer">
       <p className="flex items-center gap-2 text-3xl font-bold"><v.icon className="h-8 w-8 shrink-0" aria-hidden /> {answer.title}</p>
       <p className="mt-1">{answer.why}.</p>
       {answer.suggestions.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{answer.suggestions.slice(0, 4).map((s) => <li key={s}>{s}</li>)}</ul>}
-      <button type="button" onClick={() => go('call-broker')} className={`mt-4 ${answer.overall === 'good' ? primaryClass : outlineClass}`}>{answer.overall === 'good' ? 'Move to Step 4: Call Broker' : 'Move to Step 4 anyway'} <ArrowRight className="h-4 w-4" aria-hidden /></button>
+      {answer.ai && answer.ai.broker.length > 0 && <><p className="mt-3 text-sm font-semibold">On the phone with the broker</p><ul className="list-disc space-y-1 pl-5 text-sm">{answer.ai.broker.map((s) => <li key={s}>{s}</li>)}</ul></>}
+      {w.load && <div className="mt-4"><AiButton key={w.load.id} tools={{ ...w, load: w.load }} now={answer.input.now} answer={answer.ai} main={answer.overall !== 'good'} /></div>}
+      <button type="button" onClick={() => go('call-broker')} className={`mt-3 ${answer.overall === 'good' ? primaryClass : outlineClass}`}>{answer.overall === 'good' ? 'Move to Step 4: Call Broker' : 'Move to Step 4 anyway'} <ArrowRight className="h-4 w-4" aria-hidden /></button>
     </section>
   );
 }
@@ -98,6 +106,7 @@ function FilterCard({ result, name }: { result: FilterResult; name: string }) {
   const equipment = w.truck?.equipment ?? w.load?.call.loadBasics.equipmentRequired ?? 'dry_van';
   return (
     <Card title={name} aside={<VerdictPill verdict={result.verdict} />}>
+      <AiNote result={result} />
       {result.id === 'fit' && <div className="mb-3 empty:hidden"><AskWishes /></div>}
       {result.id === 'profit' && !w.carrier?.costPerMile && <div className="mb-3">{w.carrier ? <CostForm carrier={w.carrier} /> : <p className="text-sm">Pick a carrier on top first. Then you can type the cost per mile.</p>}</div>}
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">

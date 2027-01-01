@@ -46,7 +46,7 @@ export const normalizeName = (name: string): string => name.toLowerCase().replac
 
 export const emptyFlow = (): LoadFlow => ({
   movedTo: '', postedRate: null, rateAgreedAt: null, tolls: null, layover: 'unknown', layoverPay: null, extraStopPay: null, otherCosts: null, driveHoursLeft: null,
-  routeKey: '', places: {}, home: null, answers: {}, driver: { answer: null, notes: '', at: null }, packet: { sendTo: '', notes: '' }, rc: {}, rcNotes: '', driverNotes: '',
+  routeKey: '', places: {}, home: null, answers: {}, driver: { answer: null, notes: '', at: null }, packet: { sendTo: '', notes: '' }, rc: {}, rcNotes: '', driverNotes: '', ai: null,
 });
 
 export function emptyLoad(): LoadFields {

@@ -3,9 +3,11 @@ import { hasPreferences } from '@/lib/carrierSummary';
 import { zonedToUtc } from '@/lib/booking';
 import { planTrip } from '@/lib/hos';
 import { cityOf, firstPickup, homeKey, lastDelivery, milesOf, routeOf, stopTime } from '@/lib/loads';
+import { areaFacts, areaOf, sourceOf } from '@/lib/knowledge';
 import { matchTruck, matchVerdict } from '@/lib/matchTruck';
 import { covers, coversAny } from '@/lib/places';
 import { spell } from '@/lib/routing/trip';
+import { kindOf } from '@/lib/routing/trucks';
 import type { LoadRecord } from '@/types/loadRecord';
 import { marketFacts } from './market';
 import { judge, type Check, type FilterInput, type FilterResult, type LoadFilter } from './types';
@@ -166,6 +168,17 @@ export function runFit(input: FilterInput): FilterResult {
     add({ id: 'road', question: 'Can the truck use this road?', verdict: 'caution', answer: closed, why: 'HERE truck map. Ask the stop for the truck entrance, or type its exact truck gate address.' });
     suggestions.push(load.plan!.routes.some((r) => r.facts && !r.facts.limits.length) ? 'Pick the other way on the route card: it has no truck limit.' : 'Solve the truck limit on the road before you book.');
   } else if (danger) add({ id: 'road', question: 'Can the truck use this road?', verdict: 'caution', answer: danger.text, why: 'Check it again on the day. The driver decides if it is safe.' });
+
+  // Streets with size rules at the stops. A short trailer can be fine there.
+  if (truck?.lengthFeet === null || truck?.lengthFeet === undefined || truck.lengthFeet > 40) {
+    const equipment = truck?.equipment ?? load.call.loadBasics.equipmentRequired;
+    const lane = { equipment, kind: kindOf(equipment), month: 1, now };
+    const tight = equipment ? load.call.stops.flatMap((s) => areaFacts(areaOf(load, s) ?? { city: '', state: '', at: null }, 'delivery', lane)).find((f) => f.topic === 'streets' && f.level === 'bad') : undefined;
+    if (tight) {
+      add({ id: 'streets', question: 'May this truck use the streets there?', verdict: 'caution', answer: tight.text.split('. ')[0], why: `${tight.text.split('. ').slice(1).join('. ')}. ${sourceOf(tight.source).name}, ${sourceOf(tight.source).date}.` });
+      suggestions.push('Ask the broker if other trucks of this size deliver to that address, and if a permit is needed.');
+    }
+  }
 
   // The truck itself
   const items = matchTruck(load, truck, driver, carrier);

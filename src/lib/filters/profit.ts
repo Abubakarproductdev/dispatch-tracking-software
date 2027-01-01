@@ -2,6 +2,7 @@
 import { US_AVERAGE, costPerMile } from '@/lib/costPerMile';
 import { cityOf, milesOf, pickupsOf, routeOf, stopAddress, type Miles } from '@/lib/loads';
 import { straightMiles } from '@/lib/places';
+import { mileTax } from '@/lib/knowledge';
 import { TRUCKS, kindOf } from '@/lib/routing/trucks';
 import type { Carrier } from '@/types/carrier';
 import type { Truck } from '@/types/fleet';
@@ -96,7 +97,7 @@ export function profitOf(load: LoadRecord, carrier: Carrier | null, truck: Truck
   const h = found?.route.facts.hills;
   const hills = h && found?.route.miles ? hillCost(h, found.route.miles, weight, carrier?.costSheet?.fuelPrice ?? null) : null;
   if (hills?.dollars) costs.push({ id: 'hills', label: 'Extra fuel for hills', amount: hills.dollars, how: `Estimate: ${hills.gallons} gallons more than on a flat road` });
-  else if (hills && hills.gallons >= 1 && hills.dollars === null) notCounted.push(`extra fuel for hills (about ${hills.gallons} gallons, the fuel price is unknown)`);
+  else if (hills && hills.gallons >= 1 && hills.dollars === null) notCounted.push(`extra fuel for hills (about ${hills.gallons} ${hills.gallons === 1 ? 'gallon' : 'gallons'}, the fuel price is unknown)`);
   if (flow.otherCosts !== null && flow.otherCosts > 0) costs.push({ id: 'other', label: 'Other costs', amount: flow.otherCosts, how: 'Typed by you' });
 
   const sum = (lines: MoneyLine[]) => lines.reduce((a, l) => a + l.amount, 0);
@@ -168,6 +169,10 @@ export function runProfit({ load, carrier, truck, driver }: FilterInput): Filter
     missing.push('the tolls (work out the route, or type them)');
   } else checks.push({ id: 'tolls', question: 'Are there tolls?', verdict: 'pass', answer: p.tolls.amount === 0 ? 'No tolls' : `${usd(p.tolls.amount)} of tolls`, why: `${p.tolls.how}.${p.tolls.inCost ? ' Not counted again: tolls are already in this cost per mile.' : carrier?.costPerMile?.tollsIncluded === 'unknown' && p.tolls.amount > 0 ? ' If tolls are already in your cost per mile, say so in Step 1. Else they count twice.' : ''}` });
 
+  // Truck mile taxes: shown, not counted, because many carriers have them in their cost per mile.
+  const tax = mileTax(routeOf(load)?.route.facts.stateMiles, kindOf(truck?.equipment ?? load.call.loadBasics.equipmentRequired));
+  if (tax && tax.dollars >= 5) checks.push({ id: 'tax', question: 'Are there truck mile taxes?', verdict: 'pass', answer: `Up to ${usd(tax.dollars)}`, why: `${tax.parts.join(', ')}, at 80,000 lbs. Not in the calculation. Is it in your cost per mile? If not, add it to “Other costs”.` });
+
   // Stops
   const picks = pickupsOf(load).length;
   const drops = load.call.stops.length - picks;
@@ -190,7 +195,7 @@ export function runProfit({ load, carrier, truck, driver }: FilterInput): Filter
   // Hills
   if (!p.hills) checks.push({ id: 'hills', question: 'Flat or uphill?', verdict: 'unknown', answer: 'Unknown. Work out the route to see it' });
   else checks.push({
-    id: 'hills', question: 'Flat or uphill?', verdict: 'pass', answer: `${p.hills.word === 'flat' ? 'Mostly flat' : p.hills.word === 'mountains' ? 'Mountains' : 'Rolling hills'}, ${p.hills.feetUp.toLocaleString('en-US')} feet of climbing${p.hills.gallons >= 1 ? `, about ${p.hills.gallons} gallons more fuel${p.hills.dollars !== null ? ` (${usd(p.hills.dollars)})` : ''}` : ''}`,
+    id: 'hills', question: 'Flat or uphill?', verdict: 'pass', answer: `${p.hills.word === 'flat' ? 'Mostly flat' : p.hills.word === 'mountains' ? 'Mountains' : 'Rolling hills'}, ${p.hills.feetUp.toLocaleString('en-US')} feet of climbing${p.hills.gallons >= 1 ? `, about ${p.hills.gallons} ${p.hills.gallons === 1 ? 'gallon' : 'gallons'} more fuel${p.hills.dollars !== null ? ` (${usd(p.hills.dollars)})` : ''}` : ''}`,
     why: `Road heights from HERE. The fuel is an estimate for ${p.hills.weight.toLocaleString('en-US')} lbs, on top of normal fuel. ${p.hills.word === 'mountains' ? 'Steep hills also wear brakes. No reliable price exists for that, so it is not counted.' : 'Extra wear is small and not counted.'}`,
   });
   if (carrier?.costPerMile && carrier.costPerMile.perMile < 1) suggestions.push(`The cost of ${perMile(carrier.costPerMile.perMile)} a mile looks low. The US average is ${perMile(US_AVERAGE.total)} (ATRI). Check that fuel and driver pay are in it.`);

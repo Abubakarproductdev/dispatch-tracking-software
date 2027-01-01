@@ -1,4 +1,5 @@
 /** What the eight workflow steps write on a load, on top of the load details themselves. */
+import type { AiAnswer } from '@/types/ai';
 import type { DbRecord } from '@/lib/db';
 import type { EquipmentType, YesNoUnknown } from '@/types/load';
 
@@ -42,6 +43,8 @@ export interface LoadFlow {
   rcNotes: string;
   /** Extra words for the driver. */
   driverNotes: string;
+  /** What the AI said about this load. Only counts while its key still fits the load. */
+  ai: AiAnswer | null;
 }
 
 /** What one market pays, as the dispatcher saw it somewhere. Always typed by hand: no live rate service is connected. */

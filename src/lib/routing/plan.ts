@@ -149,7 +149,7 @@ export async function planLoad(input: TripRequest, now = Date.now()): Promise<Tr
         driveMinutes: r.driveMinutes, delayMinutes: r.delayMinutes, tollLow: r.tollLow, tollHigh: r.tollHigh,
         arriveAt: clock.arriveAt, spare: dueAt === null ? null : Math.floor((dueAt - clock.arriveAt) / 60_000),
         icyMiles: icyMilesOf(views, perRoute[k].map((p) => p.minute), r.miles),
-        limits: r.limits.slice(0, 5), trouble: trouble.slice(0, 8), tags: [], hills: r.hills, states: r.states,
+        limits: r.limits.slice(0, 5), trouble: trouble.slice(0, 8), tags: [], hills: r.hills, states: r.states, stateMiles: r.stateMiles,
         cost: Math.round(r.miles * costPerMile + (r.tollHigh ?? 0)),
         parts: clock.parts, line: thin(r.points, 70).map(([a, b]) => [Math.round(a * 1e3) / 1e3, Math.round(b * 1e3) / 1e3]),
       },

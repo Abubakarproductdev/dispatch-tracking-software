@@ -2,9 +2,11 @@
 import { runFit, fitFilter } from './fit';
 import { marketFilter, runMarket } from './market';
 import { profitFilter, runProfit } from './profit';
+import type { AiAnswer } from '@/types/ai';
+import { withAi } from './ai';
 import type { FilterInput, FilterResult, LoadFilter } from './types';
 
-/** The order on screen. An AI filter can take the place of any of these later. */
+/** The order on screen. */
 export const FILTERS: LoadFilter[] = [fitFilter, profitFilter, marketFilter];
 
 export interface LoadAnswer {
@@ -36,6 +38,8 @@ export function overall(results: FilterResult[]): LoadAnswer {
   return { ...base, overall: 'maybe', title: 'Maybe', why: [...reasons('fail'), ...reasons('caution')].slice(0, 2).join('. ') };
 }
 
-export const checkLoad = (input: FilterInput): LoadAnswer => overall([runFit(input), runProfit(input), runMarket(input)]);
+export const runRules = (input: FilterInput): FilterResult[] => [runFit(input), runProfit(input), runMarket(input)];
+/** The answer of the rules, and of the AI when it was asked about exactly this load. */
+export const checkLoad = (input: FilterInput, ai: AiAnswer | null = null): LoadAnswer => overall(ai ? withAi(runRules(input), ai) : runRules(input));
 
 export type { Check, FilterInput, FilterResult, Verdict } from './types';
